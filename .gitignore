@@ -1,0 +1,7 @@
+data/
+mnist_data/
+coco_data/
+NUL
+__pycache__/
+*.pyc
+.venv/
