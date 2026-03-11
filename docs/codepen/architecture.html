@@ -1,0 +1,713 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PicoDiT Architecture Explorer</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-card: #f8f9fa; --fg: #1a1a2e; --fg-muted: #6b7280;
+  --border: #e5e7eb; --radius: 12px;
+  --accent-rf1: #1f77b4;
+  --arch-blue: #3b82f6; --arch-green: #10b981; --arch-yellow: #f59e0b;
+  --arch-purple: #8b5cf6; --arch-red: #ef4444; --arch-gray: #6b7280;
+  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); background: var(--bg); color: var(--fg); padding: 20px; }
+h2 { font-size: 20px; margin-bottom: 6px; }
+.subtitle { font-size: 13px; color: var(--fg-muted); margin-bottom: 16px; }
+
+/* Pipeline */
+.arch-pipeline {
+  display: flex; align-items: center; gap: 0; justify-content: center;
+  margin: 20px 0; flex-wrap: wrap; position: relative;
+}
+.arch-block {
+  padding: 10px 16px; border-radius: 8px; font-size: 12px; font-weight: 700;
+  text-align: center; cursor: pointer; transition: all 0.2s; border: 2px solid transparent;
+  min-width: 90px; position: relative; color: #fff;
+}
+.arch-block:hover { transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+.arch-block.selected { border-color: var(--fg); transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+.arch-block .dim { font-size: 10px; font-weight: 400; opacity: 0.85; display: block; margin-top: 2px; }
+.arch-arrow { font-size: 20px; color: var(--fg-muted); padding: 0 4px; user-select: none; }
+
+/* Detail panel */
+.arch-detail {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 20px; margin-top: 16px; min-height: 120px; transition: all 0.3s;
+}
+.arch-detail h3 { font-size: 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.arch-detail .detail-badge {
+  font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 700; color: #fff;
+}
+.arch-detail p { font-size: 13px; color: var(--fg-muted); margin-bottom: 8px; }
+.arch-detail code {
+  font-family: var(--font-mono); font-size: 12px; background: var(--bg-card);
+  padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border);
+}
+.arch-detail .tensor-flow { display: flex; align-items: center; gap: 8px; margin: 12px 0; flex-wrap: wrap; }
+.arch-detail .tensor {
+  font-family: var(--font-mono); font-size: 11px; padding: 4px 10px;
+  border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border); white-space: nowrap;
+}
+.arch-detail .tensor-arrow { color: var(--fg-muted); font-size: 14px; }
+.arch-detail .param-count {
+  font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+  color: var(--accent-rf1); margin-top: 8px;
+}
+
+/* Block visualizations */
+.block-viz { margin: 14px 0 8px; }
+.block-viz svg { width: 100%; height: auto; display: block; }
+.block-viz svg text { font-family: var(--font-mono); }
+.block-viz .op-desc { font-size: 12px; color: var(--fg-muted); margin-top: 8px; }
+
+/* Animation section */
+.anim-section { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px; }
+.anim-section h3 { font-size: 15px; margin-bottom: 12px; }
+.anim-filmstrip {
+  display: flex; gap: 4px; overflow-x: auto; padding: 4px 0 8px; scrollbar-width: thin;
+}
+.anim-filmstrip img {
+  width: 48px; height: 48px; border-radius: 4px; border: 2px solid transparent;
+  image-rendering: pixelated; cursor: pointer; transition: border-color 0.15s; flex-shrink: 0;
+}
+.anim-filmstrip img:hover { border-color: var(--fg-muted); }
+.anim-filmstrip img.active { border-color: var(--accent-rf1); }
+.anim-controls {
+  display: flex; align-items: center; gap: 10px; margin: 8px 0 16px; font-size: 12px;
+}
+.anim-controls button {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 12px; cursor: pointer; font-size: 13px; color: var(--fg); transition: background 0.15s;
+}
+.anim-controls button:hover { background: var(--border); }
+.anim-controls input[type="range"] { flex: 1; max-width: 200px; }
+.anim-controls .step-label { font-family: var(--font-mono); min-width: 80px; }
+.anim-main {
+  display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 16px; align-items: start;
+}
+.anim-col { text-align: center; }
+.anim-col-title { font-size: 11px; font-weight: 700; color: var(--fg-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+.anim-col img.anim-large {
+  width: 112px; height: 112px; image-rendering: pixelated; border-radius: 6px; border: 1px solid var(--border);
+}
+.anim-grid-2x2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; justify-items: center; }
+.anim-grid-2x2 img {
+  width: 70px; height: 70px; image-rendering: pixelated; border-radius: 4px; border: 1px solid var(--border);
+}
+.anim-grid-2x2 .anim-grid-label { font-size: 9px; color: var(--fg-muted); margin-top: 1px; }
+
+.credit { margin-top: 20px; font-size: 11px; color: var(--fg-muted); text-align: center; }
+.credit a { color: var(--accent-rf1); }
+
+@media (max-width: 768px) {
+  .arch-pipeline { gap: 4px; }
+  .arch-block { min-width: 70px; font-size: 10px; padding: 6px 8px; }
+  .anim-main { grid-template-columns: 1fr; }
+  .anim-col img.anim-large { width: 80px; height: 80px; }
+  .anim-grid-2x2 img { width: 56px; height: 56px; }
+}
+</style>
+</head>
+<body>
+
+<h2>PicoDiT Architecture Explorer</h2>
+<div class="subtitle">Click any block to see tensor dimensions, parameters, and animated visualizations. 1.30M-param DiT for MNIST.</div>
+
+<div class="arch-pipeline" id="arch-pipeline">
+  <div class="arch-block" style="background:var(--arch-gray)" data-block="input" onclick="selectBlock('input')">
+    Input<span class="dim">28&times;28&times;1</span>
+  </div>
+  <span class="arch-arrow">&rarr;</span>
+  <div class="arch-block" style="background:var(--arch-blue)" data-block="patch" onclick="selectBlock('patch')">
+    Patch Embed<span class="dim">49&times;128</span>
+  </div>
+  <span class="arch-arrow">&rarr;</span>
+  <div class="arch-block" style="background:var(--arch-green)" data-block="pos" onclick="selectBlock('pos')">
+    + Pos Embed<span class="dim">49&times;128</span>
+  </div>
+  <span class="arch-arrow">&rarr;</span>
+  <div class="arch-block" style="background:var(--arch-purple)" data-block="dit" onclick="selectBlock('dit')">
+    DiT Block &times;4<span class="dim">49&times;128</span>
+  </div>
+  <span class="arch-arrow">&rarr;</span>
+  <div class="arch-block" style="background:var(--arch-red)" data-block="final" onclick="selectBlock('final')">
+    Final Layer<span class="dim">49&times;16</span>
+  </div>
+  <span class="arch-arrow">&rarr;</span>
+  <div class="arch-block" style="background:var(--arch-gray)" data-block="unpatch" onclick="selectBlock('unpatch')">
+    Unpatchify<span class="dim">28&times;28&times;1</span>
+  </div>
+</div>
+
+<!-- Conditioning path -->
+<div style="text-align:center;margin:-8px 0 12px;font-size:11px;color:var(--fg-muted)">
+  <span style="color:var(--arch-yellow);font-weight:700">&uarr; Timestep t</span> &rarr;
+  <span style="background:var(--arch-yellow);color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer" onclick="selectBlock('timestep')">
+    Timestep MLP
+  </span>
+  <span style="font-weight:700"> + </span>
+  <span style="color:#e67e22;font-weight:700">&uarr; Class y</span> &rarr;
+  <span style="background:#e67e22;color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer" onclick="selectBlock('class_embed')">
+    Label MLP
+  </span>
+  &rarr; <span style="color:var(--arch-yellow)">AdaLN-Zero &rarr; DiT Blocks + Final Layer</span>
+</div>
+
+<div class="arch-detail" id="arch-detail">
+  <h3>
+    <span class="detail-badge" id="detail-badge" style="background:var(--arch-gray)">Input</span>
+    <span id="detail-title">Click a block to explore</span>
+  </h3>
+  <p id="detail-desc">Select any component in the pipeline above to see its tensor shapes, parameter count, and operation details.</p>
+  <div class="tensor-flow" id="detail-tensors"></div>
+  <div id="detail-extra"></div>
+</div>
+
+<!-- Live Generation Animation -->
+<div class="anim-section" id="anim-section" style="display:none">
+  <h3>Live Generation: Digit "5" (1-RF, 10 steps)</h3>
+  <div class="anim-filmstrip" id="anim-filmstrip"></div>
+  <div class="anim-controls">
+    <button onclick="animStepFn(-1)" title="Previous">&laquo; Prev</button>
+    <button onclick="animToggle()" id="anim-play-btn">&#9654; Play</button>
+    <button onclick="animStepFn(1)" title="Next">Next &raquo;</button>
+    <input type="range" min="0" max="10" value="0" id="anim-slider" oninput="animGoTo(+this.value)">
+    <span class="step-label" id="anim-step-label">Step 0 / 10</span>
+  </div>
+  <div class="anim-main">
+    <div class="anim-col">
+      <div class="anim-col-title">Current x<sub>t</sub></div>
+      <img class="anim-large" id="anim-xt" src="" alt="x_t">
+      <div class="anim-col-title" style="margin-top:10px">Velocity v(x<sub>t</sub>, t)</div>
+      <img class="anim-large" id="anim-vel" src="" alt="velocity">
+    </div>
+    <div class="anim-col">
+      <div class="anim-col-title">Attention Maps (4 blocks)</div>
+      <div class="anim-grid-2x2" id="anim-attn-grid">
+        <div><img id="anim-attn-0" src="" alt="Block 0 attn"><div class="anim-grid-label">Block 0</div></div>
+        <div><img id="anim-attn-1" src="" alt="Block 1 attn"><div class="anim-grid-label">Block 1</div></div>
+        <div><img id="anim-attn-2" src="" alt="Block 2 attn"><div class="anim-grid-label">Block 2</div></div>
+        <div><img id="anim-attn-3" src="" alt="Block 3 attn"><div class="anim-grid-label">Block 3</div></div>
+      </div>
+    </div>
+    <div class="anim-col">
+      <div class="anim-col-title">Per-Block Velocity</div>
+      <div class="anim-grid-2x2" id="anim-pred-grid">
+        <div><img id="anim-pred-0" src="" alt="Block 0 vel"><div class="anim-grid-label">Block 0</div></div>
+        <div><img id="anim-pred-1" src="" alt="Block 1 vel"><div class="anim-grid-label">Block 1</div></div>
+        <div><img id="anim-pred-2" src="" alt="Block 2 vel"><div class="anim-grid-label">Block 2</div></div>
+        <div><img id="anim-pred-3" src="" alt="Block 3 vel"><div class="anim-grid-label">Block 3</div></div>
+      </div>
+    </div>
+    <div class="anim-col">
+      <div class="anim-col-title">Per-Block x&#x302;<sub>t+dt</sub></div>
+      <div class="anim-grid-2x2" id="anim-bxt-grid">
+        <div><img id="anim-bxt-0" src="" alt="Block 0 x_t"><div class="anim-grid-label">Block 0</div></div>
+        <div><img id="anim-bxt-1" src="" alt="Block 1 x_t"><div class="anim-grid-label">Block 1</div></div>
+        <div><img id="anim-bxt-2" src="" alt="Block 2 x_t"><div class="anim-grid-label">Block 2</div></div>
+        <div><img id="anim-bxt-3" src="" alt="Block 3 x_t"><div class="anim-grid-label">Block 3</div></div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="credit">From <a href="https://nj-1015.github.io/picodit-public/" target="_blank">PicoDiT Interactive Explorer</a></div>
+
+<script>
+const DATA_URL = 'https://nj-1015.github.io/picodit-public/viz_data.json';
+let VIZ = null;
+
+async function loadData() {
+  const resp = await fetch(DATA_URL);
+  VIZ = await resp.json();
+  selectBlock('input');
+  buildAnimFilmstrip();
+  animGoTo(0);
+}
+
+// ===== Block Visualization SVG Builders =====
+
+function vizInput() {
+  const frames = VIZ && VIZ.arch_animation ? VIZ.arch_animation.frames : null;
+  const imgSrc = frames && frames[frames.length - 1] ? frames[frames.length - 1].x_t : '';
+  return `<div class="block-viz" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div style="text-align:center">
+      ${imgSrc ? `<img src="data:image/png;base64,${imgSrc}" style="width:84px;height:84px;image-rendering:pixelated;border-radius:6px;border:1px solid var(--border)">` : '<div style="width:84px;height:84px;background:var(--bg-card);border-radius:6px;border:1px solid var(--border)"></div>'}
+      <div style="font-size:10px;color:var(--fg-muted);margin-top:4px">Sample output</div>
+    </div>
+    <div style="font-size:12px;color:var(--fg-muted);max-width:280px">
+      Each pixel is a float in [0, 1].<br>
+      During training: <code>x_t = (1-t)&middot;&epsilon; + t&middot;x&#x2080;</code><br>
+      At inference: starts as pure noise (t=0) and denoises to a clean image (t=1).
+    </div>
+  </div>`;
+}
+
+function vizPatchEmbed() {
+  const W = 480, H = 180;
+  const pSz = 16;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const imgX = 10, imgY = 20, imgSz = 7 * pSz;
+  svg += `<defs><clipPath id="pe-clip"><rect x="${imgX}" y="${imgY}" width="${imgSz}" height="${imgSz}" rx="4"/></clipPath></defs>`;
+  svg += `<rect x="${imgX}" y="${imgY}" width="${imgSz}" height="${imgSz}" rx="4" fill="var(--bg-card)" stroke="var(--border)"/>`;
+  svg += `<g clip-path="url(#pe-clip)">`;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = imgX + c * pSz, py = imgY + r * pSz;
+      const gray = Math.floor(40 + Math.random() * 60 + (r + c) * 8);
+      svg += `<rect x="${px}" y="${py}" width="${pSz}" height="${pSz}" fill="rgb(${gray},${gray},${gray})" opacity="0.6">
+        <animate attributeName="opacity" values="0;0;0.6;0.6" keyTimes="0;0.15;0.25;1" dur="7s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  for (let i = 1; i < 7; i++) {
+    svg += `<line x1="${imgX + i * pSz}" y1="${imgY}" x2="${imgX + i * pSz}" y2="${imgY + imgSz}" stroke="var(--arch-blue)" stroke-width="1.5" stroke-dasharray="3,2" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0.3;0.3" keyTimes="0;0.12;0.22;0.5;0.6;1" dur="7s" repeatCount="indefinite"/>
+    </line>`;
+    svg += `<line x1="${imgX}" y1="${imgY + i * pSz}" x2="${imgX + imgSz}" y2="${imgY + i * pSz}" stroke="var(--arch-blue)" stroke-width="1.5" stroke-dasharray="3,2" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0.3;0.3" keyTimes="0;0.12;0.22;0.5;0.6;1" dur="7s" repeatCount="indefinite"/>
+    </line>`;
+  }
+  svg += `</g>`;
+  svg += `<text x="${imgX + imgSz/2}" y="${imgY - 5}" text-anchor="middle" font-size="10" fill="var(--fg-muted)">28&times;28 image</text>`;
+  svg += `<text x="138" y="${imgY + imgSz/2 + 4}" font-size="18" fill="var(--fg-muted)" opacity="0">&rarr;
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.3;0.4;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+  const gridX = 160, gridY = 22, cellSz = 14, cellGap = 2;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = gridX + c * (cellSz + cellGap), py = gridY + r * (cellSz + cellGap);
+      const gray = Math.floor(50 + Math.random() * 50 + (r + c) * 8);
+      svg += `<rect x="${px}" y="${py}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="rgb(${gray},${gray},${gray})" stroke="var(--arch-blue)" stroke-width="0.7" opacity="0">
+        <animate attributeName="opacity" values="0;0;0;1;1;0.4;0.4" keyTimes="0;0.3;0.35;0.45;0.65;0.75;1" dur="7s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${gridX + 55}" y="${gridY - 5}" text-anchor="middle" font-size="10" fill="var(--fg-muted)" opacity="0">7&times;7 patches
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.35;0.45;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+  svg += `<text x="${gridX + 118}" y="${gridY + 56}" font-size="14" fill="var(--fg-muted)" opacity="0">Conv 4&times;4&rarr;
+    <animate attributeName="opacity" values="0;0;0;1;1" keyTimes="0;0.5;0.55;0.65;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+  const barX = 345, barY = 26, barW = 5, barH = 130;
+  const hues = [210, 220, 200, 230, 190, 240, 180];
+  for (let i = 0; i < 14; i++) {
+    const px = barX + i * (barW + 1.5);
+    const hue = hues[i % 7];
+    svg += `<rect x="${px}" y="${barY}" width="${barW}" height="${barH}" rx="1.5" fill="hsl(${hue},55%,55%)" opacity="0">
+      <animate attributeName="opacity" values="0;0;0;0.85;0.85" keyTimes="0;0.6;${0.65 + i * 0.01};${0.7 + i * 0.01};1" dur="7s" repeatCount="indefinite"/>
+    </rect>`;
+  }
+  svg += `<text x="${barX + 8}" y="${barY + barH + 14}" font-size="9" fill="var(--fg-muted)" opacity="0">&hellip;&times;49 tokens
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.7;0.8;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+  svg += `<text x="${barX + 50}" y="${barY - 5}" text-anchor="middle" font-size="10" fill="var(--fg-muted)" opacity="0">128-dim each
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.7;0.8;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizPosEmbed() {
+  const W = 440, H = 130;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const cellSz = 13, gap = 1.5, gridSz = 7 * (cellSz + gap);
+  const g1x = 10, gy = 18;
+  for (let r = 0; r < 7; r++)
+    for (let c = 0; c < 7; c++)
+      svg += `<rect x="${g1x + c*(cellSz+gap)}" y="${gy + r*(cellSz+gap)}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="var(--bg-card)" stroke="var(--border)" stroke-width="0.5"/>`;
+  svg += `<text x="${g1x + gridSz/2}" y="${gy - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Tokens</text>`;
+  const plusX = g1x + gridSz + 12;
+  svg += `<text x="${plusX}" y="${gy + gridSz/2 + 4}" font-size="20" font-weight="700" fill="var(--fg-muted)">+</text>`;
+  const g2x = plusX + 22;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const hue = Math.round(220 - (r + c) * 16);
+      const delay = ((r + c) * 0.15).toFixed(2);
+      svg += `<rect x="${g2x + c*(cellSz+gap)}" y="${gy + r*(cellSz+gap)}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="hsl(${hue},60%,55%)" stroke="none">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2.5s" begin="${delay}s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${g2x + gridSz/2}" y="${gy - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Pos Embed</text>`;
+  const eqX = g2x + gridSz + 12;
+  svg += `<text x="${eqX}" y="${gy + gridSz/2 + 4}" font-size="20" font-weight="700" fill="var(--fg-muted)">=</text>`;
+  const g3x = eqX + 22;
+  for (let r = 0; r < 7; r++)
+    for (let c = 0; c < 7; c++) {
+      const hue = Math.round(220 - (r + c) * 16);
+      svg += `<rect x="${g3x + c*(cellSz+gap)}" y="${gy + r*(cellSz+gap)}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="hsl(${hue},45%,45%)" stroke="var(--border)" stroke-width="0.5"/>`;
+    }
+  svg += `<text x="${g3x + gridSz/2}" y="${gy - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Position-aware</text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}<div class="op-desc">Each of 49 positions gets a unique learnable 128-dim vector. The wave shows how spatial information flows into tokens.</div></div>`;
+}
+
+function vizTimestepEmbed() {
+  const W = 430, H = 120;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const nlX = 15, nlY = 20, nlH = 80;
+  svg += `<line x1="${nlX}" y1="${nlY}" x2="${nlX}" y2="${nlY + nlH}" stroke="var(--fg-muted)" stroke-width="1.5"/>`;
+  svg += `<text x="${nlX}" y="${nlY - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">t=1</text>`;
+  svg += `<text x="${nlX}" y="${nlY + nlH + 12}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">t=0</text>`;
+  svg += `<circle cx="${nlX}" cy="${nlY + nlH/2}" r="5" fill="var(--arch-yellow)">
+    <animate attributeName="cy" values="${nlY + nlH};${nlY};${nlY + nlH}" dur="4s" repeatCount="indefinite"/>
+  </circle>`;
+  const waveX = 40, waveW = 100, waveY = 25;
+  [1, 2.5, 5].forEach((freq, fi) => {
+    let d = `M ${waveX} ${waveY + 30 + fi * 20}`;
+    for (let x = 0; x <= waveW; x += 2) {
+      const y = waveY + 30 + fi * 20 + Math.sin(x * freq * 0.1) * 10;
+      d += ` L ${waveX + x} ${y}`;
+    }
+    const color = ['#f59e0b', '#eab308', '#d97706'][fi];
+    svg += `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" opacity="0.7">
+      <animate attributeName="stroke-dashoffset" values="0;-${waveW}" dur="${1.5 / freq}s" repeatCount="indefinite"/>
+    </path>`;
+  });
+  svg += `<text x="${waveX + waveW/2}" y="${waveY + 5}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">sin/cos frequencies</text>`;
+  svg += `<text x="${waveX + waveW + 10}" y="65" font-size="16" fill="var(--fg-muted)">&rarr;</text>`;
+  const mlpX = waveX + waveW + 30, mlpW = 90, mlpH = 60;
+  svg += `<rect x="${mlpX}" y="30" width="${mlpW}" height="${mlpH}" rx="6" fill="var(--bg-card)" stroke="var(--arch-yellow)" stroke-width="1.5"/>`;
+  svg += `<text x="${mlpX + mlpW/2}" y="52" text-anchor="middle" font-size="10" fill="var(--fg)">Dense &rarr; SiLU</text>`;
+  svg += `<text x="${mlpX + mlpW/2}" y="68" text-anchor="middle" font-size="10" fill="var(--fg)">Dense</text>`;
+  svg += `<text x="${mlpX + mlpW/2}" y="82" text-anchor="middle" font-size="9" fill="var(--fg-muted)">128&rarr;128&rarr;128</text>`;
+  svg += `<text x="${mlpX + mlpW + 8}" y="65" font-size="16" fill="var(--fg-muted)">&rarr;</text>`;
+  const outX = mlpX + mlpW + 28, outW = 60, outH = 50;
+  svg += `<rect x="${outX}" y="35" width="${outW}" height="${outH}" rx="4" fill="var(--arch-yellow)" opacity="0.3" stroke="var(--arch-yellow)" stroke-width="1"/>`;
+  svg += `<text x="${outX + outW/2}" y="63" text-anchor="middle" font-size="10" font-weight="700" fill="var(--arch-yellow)">t_emb</text>`;
+  svg += `<text x="${outX + outW/2}" y="77" text-anchor="middle" font-size="8" fill="var(--fg-muted)">128-dim</text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizClassEmbed() {
+  const W = 430, H = 120;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const tblX = 10, tblY = 8, cellW = 28, cellH = 10;
+  for (let i = 0; i < 10; i++) {
+    const isTarget = i === 5;
+    const y = tblY + i * (cellH + 1.5);
+    svg += `<rect x="${tblX}" y="${y}" width="${cellW}" height="${cellH}" rx="2"
+      fill="${isTarget ? '#e67e22' : 'var(--bg-card)'}" stroke="${isTarget ? '#e67e22' : 'var(--border)'}" stroke-width="${isTarget ? 1.5 : 0.5}"
+      opacity="${isTarget ? 1 : 0.5}">
+      ${isTarget ? `<animate attributeName="opacity" values="1;0.6;1" dur="1.5s" repeatCount="indefinite"/>` : ''}
+    </rect>`;
+    svg += `<text x="${tblX + cellW + 4}" y="${y + cellH - 1.5}" font-size="8" fill="${isTarget ? '#e67e22' : 'var(--fg-muted)'}" font-weight="${isTarget ? '700' : '400'}">${i}</text>`;
+  }
+  svg += `<text x="${tblX + cellW/2}" y="${tblY - 3}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">Embed</text>`;
+  svg += `<text x="60" y="65" font-size="14" fill="var(--fg-muted)">&rarr;</text>`;
+  svg += `<text x="75" y="55" font-size="9" fill="var(--fg-muted)">lookup</text>`;
+  svg += `<rect x="95" y="45" width="50" height="30" rx="4" fill="#e67e22" opacity="0.3" stroke="#e67e22" stroke-width="1"/>`;
+  svg += `<text x="120" y="64" text-anchor="middle" font-size="8" fill="#e67e22">128-d</text>`;
+  svg += `<text x="155" y="65" font-size="14" fill="var(--fg-muted)">&rarr;</text>`;
+  svg += `<rect x="175" y="35" width="85" height="50" rx="6" fill="var(--bg-card)" stroke="#e67e22" stroke-width="1.5"/>`;
+  svg += `<text x="217" y="55" text-anchor="middle" font-size="10" fill="var(--fg)">Dense &rarr; SiLU</text>`;
+  svg += `<text x="217" y="70" text-anchor="middle" font-size="10" fill="var(--fg)">Dense</text>`;
+  svg += `<text x="270" y="65" font-size="14" fill="var(--fg-muted)">&rarr;</text>`;
+  svg += `<rect x="290" y="40" width="55" height="40" rx="4" fill="#e67e22" opacity="0.3" stroke="#e67e22" stroke-width="1"/>`;
+  svg += `<text x="317" y="60" text-anchor="middle" font-size="10" font-weight="700" fill="#e67e22">c_emb</text>`;
+  svg += `<text x="317" y="73" text-anchor="middle" font-size="8" fill="var(--fg-muted)">128-d</text>`;
+  svg += `<text x="355" y="55" font-size="9" fill="var(--fg-muted)">+ t_emb</text>`;
+  svg += `<text x="355" y="68" font-size="9" fill="var(--fg-muted)">= c</text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizDiTBlock() {
+  const W = 520, H = 185;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const y1 = 55, boxH = 26, boxR = 5;
+  const purple = 'var(--arch-purple)', purpleLight = 'hsl(258,58%,35%)';
+  const boxes = [
+    { x: 2,   w: 24, label: 'x',       fill: 'var(--bg-card)', stroke: 'var(--border)' },
+    { x: 38,  w: 28, label: 'LN',      fill: 'var(--bg-card)', stroke: purple },
+    { x: 78,  w: 38, label: '\u00d7\u03b3\u2081+\u03b2\u2081', fill: 'var(--bg-card)', stroke: purple },
+    { x: 128, w: 50, label: 'Attn 4h', fill: purpleLight,      stroke: purple },
+    { x: 190, w: 28, label: '\u00d7\u03b1\u2081',    fill: 'var(--bg-card)', stroke: purple },
+    { x: 230, w: 22, label: '\u2295',       fill: 'var(--bg-card)', stroke: 'var(--fg-muted)' },
+    { x: 264, w: 28, label: 'LN',      fill: 'var(--bg-card)', stroke: purple },
+    { x: 304, w: 38, label: '\u00d7\u03b3\u2082+\u03b2\u2082', fill: 'var(--bg-card)', stroke: purple },
+    { x: 354, w: 40, label: 'MLP',     fill: purpleLight,      stroke: purple },
+    { x: 406, w: 28, label: '\u00d7\u03b1\u2082',    fill: 'var(--bg-card)', stroke: purple },
+    { x: 446, w: 22, label: '\u2295',       fill: 'var(--bg-card)', stroke: 'var(--fg-muted)' },
+    { x: 480, w: 30, label: 'out',     fill: 'var(--bg-card)', stroke: 'var(--border)' },
+  ];
+  boxes.forEach(b => {
+    svg += `<rect x="${b.x}" y="${y1}" width="${b.w}" height="${boxH}" rx="${boxR}" fill="${b.fill}" stroke="${b.stroke}" stroke-width="1.2"/>`;
+    svg += `<text x="${b.x + b.w/2}" y="${y1 + boxH/2 + 4}" text-anchor="middle" font-size="${b.label.length > 4 ? 8 : 9}" fill="var(--fg)" font-weight="${b.label === 'Attn 4h' || b.label === 'MLP' ? '700' : '400'}">${b.label}</text>`;
+  });
+  for (let i = 0; i < boxes.length - 1; i++) {
+    const x1 = boxes[i].x + boxes[i].w + 1, x2 = boxes[i+1].x - 1;
+    if (x2 - x1 > 3) svg += `<line x1="${x1}" y1="${y1 + boxH/2}" x2="${x2}" y2="${y1 + boxH/2}" stroke="var(--fg-muted)" stroke-width="0.8"/>`;
+  }
+  const r1x1 = boxes[0].x + boxes[0].w/2, r1x2 = boxes[5].x + boxes[5].w/2;
+  svg += `<path d="M ${r1x1} ${y1 + boxH} Q ${r1x1} ${y1 + boxH + 28} ${(r1x1+r1x2)/2} ${y1 + boxH + 28} Q ${r1x2} ${y1 + boxH + 28} ${r1x2} ${y1 + boxH}" fill="none" stroke="var(--accent-rf1)" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.6"/>`;
+  svg += `<text x="${(r1x1+r1x2)/2}" y="${y1 + boxH + 40}" text-anchor="middle" font-size="8" fill="var(--accent-rf1)" opacity="0.7">residual</text>`;
+  const r2x1 = boxes[5].x + boxes[5].w/2, r2x2 = boxes[10].x + boxes[10].w/2;
+  svg += `<path d="M ${r2x1} ${y1 + boxH} Q ${r2x1} ${y1 + boxH + 22} ${(r2x1+r2x2)/2} ${y1 + boxH + 22} Q ${r2x2} ${y1 + boxH + 22} ${r2x2} ${y1 + boxH}" fill="none" stroke="var(--accent-rf1)" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.6"/>`;
+  svg += `<text x="${(r2x1+r2x2)/2}" y="${y1 + boxH + 34}" text-anchor="middle" font-size="8" fill="var(--accent-rf1)" opacity="0.7">residual</text>`;
+  const cY = y1 - 22;
+  [2, 7].forEach(bi => {
+    const cx = boxes[bi].x + boxes[bi].w/2;
+    svg += `<line x1="${cx}" y1="${cY + 8}" x2="${cx}" y2="${y1 - 1}" stroke="var(--arch-yellow)" stroke-width="1.2"/>`;
+    svg += `<polygon points="${cx-3},${y1-1} ${cx+3},${y1-1} ${cx},${y1+2}" fill="var(--arch-yellow)"/>`;
+  });
+  [4, 9].forEach(bi => {
+    const cx = boxes[bi].x + boxes[bi].w/2;
+    svg += `<line x1="${cx}" y1="${cY + 8}" x2="${cx}" y2="${y1 - 1}" stroke="var(--arch-yellow)" stroke-width="0.8" stroke-dasharray="2,2"/>`;
+  });
+  svg += `<text x="${(boxes[2].x + boxes[9].x + boxes[9].w)/2}" y="${cY + 5}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--arch-yellow)">c = t_emb + class_emb &rarr; AdaLN-Zero (&gamma;\u2081,&beta;\u2081,&alpha;\u2081,&gamma;\u2082,&beta;\u2082,&alpha;\u2082)</text>`;
+  let motionPath = `M ${boxes[0].x + boxes[0].w/2} ${y1 + boxH/2}`;
+  boxes.slice(1).forEach(b => { motionPath += ` L ${b.x + b.w/2} ${y1 + boxH/2}`; });
+  svg += `<circle r="4" fill="var(--accent-rf1)" opacity="0.9">
+    <animateMotion dur="4s" repeatCount="indefinite" path="${motionPath}"/>
+    <animate attributeName="opacity" values="0.9;0.5;0.9" dur="0.5s" repeatCount="indefinite"/>
+  </circle>`;
+  svg += `<text x="${boxes[3].x + boxes[3].w/2}" y="${y1 + boxH + 54}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">Self-Attention: Q,K,V &isin; &reals;&sup4;&sup9;&times;&sup1;&sup2;&sup8;, 4 heads &times; 32 dim</text>`;
+  svg += `<text x="${boxes[8].x + boxes[8].w/2}" y="${y1 + boxH + 54}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">MLP: 128&rarr;512&rarr;128 (GELU)</text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizFinalLayer() {
+  const W = 400, H = 100;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const y = 35, boxH = 30;
+  svg += `<rect x="5" y="${y}" width="30" height="${boxH}" rx="4" fill="var(--bg-card)" stroke="var(--arch-red)" stroke-width="1.2"/>`;
+  svg += `<text x="20" y="${y+boxH/2+4}" text-anchor="middle" font-size="9" fill="var(--fg)">LN</text>`;
+  svg += `<text x="42" y="${y+boxH/2+4}" font-size="14" fill="var(--fg-muted)">&rarr;</text>`;
+  svg += `<rect x="55" y="${y}" width="45" height="${boxH}" rx="4" fill="var(--bg-card)" stroke="var(--arch-red)" stroke-width="1.2"/>`;
+  svg += `<text x="77" y="${y+boxH/2+4}" text-anchor="middle" font-size="9" fill="var(--fg)">&times;&gamma;+&beta;</text>`;
+  svg += `<line x1="77" y1="${y-12}" x2="77" y2="${y-1}" stroke="var(--arch-yellow)" stroke-width="1.2"/>`;
+  svg += `<polygon points="74,${y-1} 80,${y-1} 77,${y+2}" fill="var(--arch-yellow)"/>`;
+  svg += `<text x="77" y="${y-16}" text-anchor="middle" font-size="8" fill="var(--arch-yellow)">c</text>`;
+  svg += `<text x="108" y="${y+boxH/2+4}" font-size="14" fill="var(--fg-muted)">&rarr;</text>`;
+  const barY = y + 2;
+  svg += `<rect x="125" y="${barY}" width="80" height="${boxH-4}" rx="3" fill="var(--arch-red)" opacity="0.25" stroke="var(--arch-red)" stroke-width="1"/>`;
+  svg += `<text x="165" y="${barY + (boxH-4)/2 + 4}" text-anchor="middle" font-size="9" fill="var(--arch-red)" font-weight="700">128-dim</text>`;
+  svg += `<text x="215" y="${y+boxH/2+4}" font-size="10" fill="var(--fg-muted)">Dense&rarr;</text>`;
+  svg += `<rect x="265" y="${barY + 5}" width="30" height="${boxH-14}" rx="3" fill="var(--arch-red)" opacity="0.5" stroke="var(--arch-red)" stroke-width="1.5">
+    <animate attributeName="width" values="80;30;30" keyTimes="0;0.4;1" dur="3s" repeatCount="indefinite"/>
+  </rect>`;
+  svg += `<text x="280" y="${barY + (boxH-4)/2 + 2}" text-anchor="middle" font-size="9" fill="var(--arch-red)" font-weight="700">16</text>`;
+  svg += `<text x="280" y="${y+boxH+14}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">= 4&times;4&times;1 pixels</text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizUnpatchify() {
+  const W = 480, H = 150;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const stripX = 10, stripY = 40, cellSz = 8;
+  for (let i = 0; i < 14; i++) {
+    const gray = Math.floor(80 + Math.random() * 80);
+    svg += `<rect x="${stripX + i * (cellSz+2)}" y="${stripY}" width="${cellSz}" height="${cellSz * 3}" rx="1" fill="rgb(${gray},${gray},${gray})" stroke="var(--border)" stroke-width="0.5" opacity="0">
+      <animate attributeName="opacity" values="0.8;0.8;0;0" keyTimes="0;0.3;0.45;1" dur="6s" repeatCount="indefinite"/>
+    </rect>`;
+  }
+  svg += `<text x="${stripX + 70}" y="${stripY - 6}" text-anchor="middle" font-size="9" fill="var(--fg-muted)" opacity="0">
+    49 &times; 16 (patch tokens)
+    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.3;0.45;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+  svg += `<text x="${stripX + 150}" y="${stripY + 14}" font-size="14" fill="var(--fg-muted)" opacity="0">reshape&rarr;
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.25;0.35;0.5;0.6;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+  const gridX = 220, gridY = 12, patchSz = 14, patchGap = 2;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = gridX + c * (patchSz + patchGap), py = gridY + r * (patchSz + patchGap);
+      const gray = Math.floor(60 + Math.random() * 80 + (6-r) * 5 + (3-Math.abs(c-3)) * 8);
+      svg += `<rect x="${px}" y="${py}" width="${patchSz}" height="${patchSz}" rx="1" fill="rgb(${gray},${gray},${gray})" stroke="var(--border)" stroke-width="0.3" opacity="0">
+        <animate attributeName="opacity" values="0;0;0.9;0.9;0.9" keyTimes="0;0.35;0.5;0.7;1" dur="6s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${gridX + 55}" y="${gridY - 3}" text-anchor="middle" font-size="9" fill="var(--fg-muted)" opacity="0">7&times;7 patch grid
+    <animate attributeName="opacity" values="0;0;1;1;0.3;0.3" keyTimes="0;0.35;0.5;0.7;0.8;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+  const imgX = 370, imgY = 15, imgSz = 112;
+  svg += `<rect x="${imgX}" y="${imgY}" width="${imgSz}" height="${imgSz}" rx="4" fill="var(--bg-card)" stroke="var(--border)" opacity="0">
+    <animate attributeName="opacity" values="0;0;0;1;1" keyTimes="0;0.6;0.65;0.78;1" dur="6s" repeatCount="indefinite"/>
+  </rect>`;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = imgX + c * 16, py = imgY + r * 16;
+      const gray = Math.floor(60 + Math.random() * 80 + (6-r) * 5 + (3-Math.abs(c-3)) * 8);
+      svg += `<rect x="${px}" y="${py}" width="16" height="16" fill="rgb(${gray},${gray},${gray})" opacity="0">
+        <animate attributeName="opacity" values="0;0;0;0.7;0.7" keyTimes="0;0.65;0.72;0.82;1" dur="6s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${imgX + imgSz/2}" y="${imgY + imgSz + 14}" text-anchor="middle" font-size="9" fill="var(--fg-muted)" opacity="0">28&times;28&times;1 output
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.75;0.85;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+  const gridW = 7 * (patchSz + patchGap);
+  const mergeX = gridX + gridW + 4, mergeY = gridY + gridW / 2 + 4;
+  svg += `<text x="${mergeX}" y="${mergeY}" font-size="12" fill="var(--fg-muted)" opacity="0">merge &rarr;
+    <animate attributeName="opacity" values="0;0;0;1;1" keyTimes="0;0.55;0.6;0.7;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+// ===== ARCH_BLOCKS =====
+const ARCH_BLOCKS = {
+  input: {
+    title: 'Input Image', color: 'var(--arch-gray)',
+    desc: 'A 28\u00d728 grayscale MNIST image (or noisy version during training). Pixel values in [0, 1].',
+    tensors: [['B\u00d728\u00d728\u00d71', 'Input image']],
+    vizFn: vizInput,
+    extra: '<div id="viz-input"></div><div class="param-count">Parameters: 0 (data)</div>',
+  },
+  patch: {
+    title: 'Patch Embedding', color: 'var(--arch-blue)',
+    desc: 'Splits the image into 4\u00d74 non-overlapping patches and projects each to 128 dimensions using a strided convolution. 7\u00d77 = 49 patches become 49 tokens.',
+    tensors: [['B\u00d728\u00d728\u00d71', 'Image'], ['B\u00d749\u00d7128', 'Patch tokens']],
+    vizFn: vizPatchEmbed,
+    extra: '<div id="viz-patch"></div><div style="margin:8px 0;font-size:12px;color:var(--fg-muted)"><b>Operation:</b> <code>Conv2d(1\u2192128, kernel=4\u00d74, stride=4)</code> then reshape to sequence</div><div class="param-count">Parameters: 4\u00d74\u00d71\u00d7128 + 128 = 2,176</div>',
+  },
+  pos: {
+    title: 'Positional Embedding', color: 'var(--arch-green)',
+    desc: 'Adds a learnable positional embedding to each patch token so the transformer knows spatial position. Each of the 49 positions gets a unique 128-dim vector.',
+    tensors: [['B\u00d749\u00d7128', 'Tokens'], ['B\u00d749\u00d7128', '+ pos embed']],
+    vizFn: vizPosEmbed,
+    extra: '<div id="viz-pos"></div><div class="param-count">Parameters: 49\u00d7128 = 6,272</div>',
+  },
+  timestep: {
+    title: 'Timestep Embedding', color: 'var(--arch-yellow)',
+    desc: 'Converts scalar timestep t\u2208[0,1] to a 128-dim vector using sinusoidal frequencies + 2-layer MLP.',
+    tensors: [['B', 'Scalar t'], ['B\u00d7128', 'Sinusoidal'], ['B\u00d7128', 't embedding']],
+    vizFn: vizTimestepEmbed,
+    extra: '<div id="viz-timestep"></div><div style="margin:8px 0;font-size:12px;color:var(--fg-muted)"><b>Conditioning:</b> <code>c = t_emb + class_emb</code> \u2192 feeds into AdaLN-Zero</div><div class="param-count">Parameters: 33,024</div>',
+  },
+  class_embed: {
+    title: 'Class Label Embedding', color: '#e67e22',
+    desc: 'Embeds the digit class label (0\u20139) into a 128-dim vector via a learned embedding table + 2-layer MLP.',
+    tensors: [['B', 'Class y \u2208 {0..9}'], ['B\u00d7128', 'Lookup'], ['B\u00d7128', 'Class embedding']],
+    vizFn: vizClassEmbed,
+    extra: '<div id="viz-class_embed"></div><div class="param-count">Parameters: 34,304</div>',
+  },
+  dit: {
+    title: 'DiT Block (\u00d74)', color: 'var(--arch-purple)',
+    desc: '4 transformer blocks with adaptive layer normalization. Each block: LayerNorm \u2192 modulate(\u03b3\u2081,\u03b2\u2081) \u2192 Self-Attention \u2192 gate(\u03b1\u2081) \u2192 residual \u2192 LayerNorm \u2192 modulate(\u03b3\u2082,\u03b2\u2082) \u2192 MLP \u2192 gate(\u03b1\u2082) \u2192 residual.',
+    tensors: [['B\u00d749\u00d7128', 'Input'], ['B\u00d749\u00d7128', 'After Attn+MLP']],
+    vizFn: vizDiTBlock,
+    extra: '<div id="viz-dit"></div><div class="param-count">Per block: 298,368 \u00d7 4 blocks = 1,193,472 parameters</div>',
+  },
+  final: {
+    title: 'Final Layer', color: 'var(--arch-red)',
+    desc: 'Projects each token from 128 dims to patch_size\u00b2\u00d7channels = 16 values. Uses AdaLN-Zero modulation.',
+    tensors: [['B\u00d749\u00d7128', 'Tokens'], ['B\u00d749\u00d716', 'Patch pixels']],
+    vizFn: vizFinalLayer,
+    extra: '<div id="viz-final"></div><div class="param-count">Parameters: 34,816</div>',
+  },
+  unpatch: {
+    title: 'Unpatchify', color: 'var(--arch-gray)',
+    desc: 'Reshapes the 49 patch predictions (each 16 values = 4\u00d74\u00d71) back into a 28\u00d728\u00d71 image. Pure reshape, no learnable parameters.',
+    tensors: [['B\u00d749\u00d716', 'Patches'], ['B\u00d77\u00d77\u00d74\u00d74\u00d71', 'Grid'], ['B\u00d728\u00d728\u00d71', 'Output']],
+    vizFn: vizUnpatchify,
+    extra: '<div id="viz-unpatch"></div><div class="param-count">Parameters: 0 (reshape only)</div><div style="margin-top:8px;font-size:12px"><b>Total model:</b> <span style="color:var(--accent-rf1);font-weight:700">1,298,192 parameters</span></div>',
+  },
+};
+
+function selectBlock(id) {
+  document.querySelectorAll('.arch-block').forEach(b => b.classList.remove('selected'));
+  const el = document.querySelector(`.arch-block[data-block="${id}"]`);
+  if (el) el.classList.add('selected');
+  const info = ARCH_BLOCKS[id];
+  if (!info) return;
+  document.getElementById('detail-badge').style.background = info.color;
+  document.getElementById('detail-badge').textContent = info.title.split(' ')[0];
+  document.getElementById('detail-title').textContent = info.title;
+  document.getElementById('detail-desc').textContent = info.desc;
+  const tensorDiv = document.getElementById('detail-tensors');
+  tensorDiv.innerHTML = '';
+  info.tensors.forEach((t, i) => {
+    if (i > 0) tensorDiv.innerHTML += '<span class="tensor-arrow">\u2192</span>';
+    tensorDiv.innerHTML += `<span class="tensor" title="${t[1]}">${t[0]}</span>`;
+  });
+  document.getElementById('detail-extra').innerHTML = info.extra || '';
+  if (info.vizFn) {
+    const vizEl = document.getElementById('viz-' + id);
+    if (vizEl) vizEl.innerHTML = info.vizFn();
+  }
+}
+
+// ===== Animation =====
+let animPlaying = false, animTimer = null, animStep_ = 0;
+
+function buildAnimFilmstrip() {
+  const anim = VIZ && VIZ.arch_animation;
+  if (!anim) { document.getElementById('anim-section').style.display = 'none'; return; }
+  document.getElementById('anim-section').style.display = '';
+  const strip = document.getElementById('anim-filmstrip');
+  strip.innerHTML = '';
+  anim.frames.forEach((f, i) => {
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + f.x_t;
+    img.title = i === 0 ? 'Pure noise' : `Step ${i} (t=${f.t.toFixed(2)})`;
+    img.onclick = () => animGoTo(i);
+    strip.appendChild(img);
+  });
+  document.getElementById('anim-slider').max = anim.frames.length - 1;
+}
+
+function animGoTo(step) {
+  const anim = VIZ && VIZ.arch_animation;
+  if (!anim) return;
+  step = Math.max(0, Math.min(step, anim.frames.length - 1));
+  animStep_ = step;
+  const f = anim.frames[step];
+  document.querySelectorAll('#anim-filmstrip img').forEach((img, i) => img.classList.toggle('active', i === step));
+  document.getElementById('anim-slider').value = step;
+  document.getElementById('anim-step-label').textContent =
+    step === 0 ? 'Pure noise (t=0)' : `Step ${step} / ${anim.steps} (t=${f.t.toFixed(2)})`;
+  document.getElementById('anim-xt').src = 'data:image/png;base64,' + f.x_t;
+  const velImg = document.getElementById('anim-vel');
+  if (f.velocity) { velImg.src = 'data:image/png;base64,' + f.velocity; velImg.style.display = ''; }
+  else { velImg.style.display = 'none'; }
+  for (let b = 0; b < 4; b++) {
+    const attnEl = document.getElementById('anim-attn-' + b);
+    if (f.attention && f.attention[b]) { attnEl.src = 'data:image/png;base64,' + f.attention[b]; attnEl.style.opacity = '1'; }
+    else { attnEl.src = ''; attnEl.style.opacity = '0.2'; }
+    const predEl = document.getElementById('anim-pred-' + b);
+    if (f.block_preds && f.block_preds[b]) { predEl.src = 'data:image/png;base64,' + f.block_preds[b]; predEl.style.opacity = '1'; }
+    else { predEl.src = ''; predEl.style.opacity = '0.2'; }
+    const bxtEl = document.getElementById('anim-bxt-' + b);
+    if (f.block_xt && f.block_xt[b]) { bxtEl.src = 'data:image/png;base64,' + f.block_xt[b]; bxtEl.style.opacity = '1'; }
+    else { bxtEl.src = ''; bxtEl.style.opacity = '0.2'; }
+  }
+}
+
+function animToggle() {
+  animPlaying = !animPlaying;
+  const btn = document.getElementById('anim-play-btn');
+  if (animPlaying) {
+    btn.innerHTML = '&#9646;&#9646; Pause';
+    animTimer = setInterval(() => {
+      const anim = VIZ && VIZ.arch_animation;
+      if (!anim) return;
+      animGoTo((animStep_ + 1) % anim.frames.length);
+    }, 1500);
+  } else {
+    btn.innerHTML = '&#9654; Play';
+    clearInterval(animTimer); animTimer = null;
+  }
+}
+
+function animStepFn(delta) {
+  const anim = VIZ && VIZ.arch_animation;
+  if (!anim) return;
+  animGoTo(animStep_ + delta);
+}
+
+window.addEventListener('DOMContentLoaded', loadData);
+</script>
+</body>
+</html>

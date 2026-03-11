@@ -1,0 +1,1869 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DDIM vs Rectified Flow: Interactive Trajectory Comparison</title>
+<style>
+/* ===== CSS Custom Properties ===== */
+:root {
+  --bg: #ffffff;
+  --bg-card: #f8f9fa;
+  --fg: #1a1a2e;
+  --fg-muted: #6b7280;
+  --border: #e5e7eb;
+  --accent-ddim: #d62728;
+  --accent-rf1: #1f77b4;
+  --accent-rf2: #ff7f0e;
+  --accent-ddim-light: rgba(214,39,40,0.12);
+  --accent-rf1-light: rgba(31,119,180,0.12);
+  --accent-rf2-light: rgba(255,127,14,0.12);
+  --grid-color: #e5e7eb;
+  --radius: 12px;
+  --shadow: 0 1px 3px rgba(0,0,0,0.08), 0 1px 2px rgba(0,0,0,0.06);
+  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+  --arch-blue: #3b82f6;
+  --arch-green: #10b981;
+  --arch-yellow: #f59e0b;
+  --arch-purple: #8b5cf6;
+  --arch-red: #ef4444;
+  --arch-gray: #6b7280;
+}
+
+[data-theme="dark"] {
+  --bg: #0f1117;
+  --bg-card: #1a1d27;
+  --fg: #e4e4e7;
+  --fg-muted: #9ca3af;
+  --border: #374151;
+  --grid-color: #27272a;
+  --shadow: 0 1px 3px rgba(0,0,0,0.3);
+  --accent-ddim-light: rgba(214,39,40,0.2);
+  --accent-rf1-light: rgba(31,119,180,0.2);
+  --accent-rf2-light: rgba(255,127,14,0.2);
+}
+
+/* ===== Reset & Base ===== */
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+html { scroll-behavior: smooth; }
+body {
+  font-family: var(--font-sans);
+  background: var(--bg);
+  color: var(--fg);
+  line-height: 1.6;
+  transition: background 0.3s, color 0.3s;
+}
+
+/* ===== Layout ===== */
+.container { max-width: 1200px; margin: 0 auto; padding: 20px; }
+.header {
+  text-align: center;
+  padding: 40px 20px 20px;
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 32px;
+}
+.header h1 { font-size: 28px; font-weight: 700; margin-bottom: 8px; }
+.header p { color: var(--fg-muted); font-size: 15px; max-width: 700px; margin: 0 auto; }
+.theme-toggle {
+  position: fixed; top: 16px; right: 16px; z-index: 100;
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 8px;
+  padding: 6px 12px; cursor: pointer; font-size: 18px;
+  box-shadow: var(--shadow); transition: all 0.2s;
+}
+.theme-toggle:hover { transform: scale(1.1); }
+
+/* ===== Cards ===== */
+.card {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  padding: 24px;
+  margin-bottom: 28px;
+  box-shadow: var(--shadow);
+}
+.card h2 {
+  font-size: 20px; font-weight: 700; margin-bottom: 4px;
+  display: flex; align-items: center; gap: 10px;
+}
+.card h2 .num {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 28px; height: 28px; border-radius: 50%;
+  background: var(--fg); color: var(--bg); font-size: 14px; font-weight: 700;
+}
+.card .subtitle { color: var(--fg-muted); font-size: 13px; margin-bottom: 20px; }
+
+/* ===== Three-panel grid ===== */
+.panel-grid { display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+.panel-grid .panel { text-align: center; }
+.panel-grid .panel-label { font-weight: 700; font-size: 15px; margin-bottom: 4px; }
+.panel-grid .panel-sublabel {
+  font-family: var(--font-mono); font-size: 12px; color: var(--fg-muted); margin-bottom: 8px;
+}
+.panel-grid canvas {
+  width: 100%; border-radius: 8px;
+  border: 1px solid var(--border); background: var(--bg);
+}
+
+/* ===== Controls ===== */
+.controls {
+  display: flex; align-items: center; justify-content: center;
+  gap: 12px; margin-top: 16px; flex-wrap: wrap;
+}
+.btn {
+  display: inline-flex; align-items: center; gap: 6px;
+  padding: 7px 16px; border-radius: 8px; border: 1px solid var(--border);
+  background: var(--bg); color: var(--fg); font-size: 13px; font-weight: 600;
+  cursor: pointer; transition: all 0.15s;
+}
+.btn:hover { border-color: var(--fg-muted); }
+.btn.active { background: var(--fg); color: var(--bg); }
+.slider-wrap { display: flex; align-items: center; gap: 10px; }
+.slider-wrap label { font-size: 13px; font-weight: 600; white-space: nowrap; }
+.slider-wrap input[type="range"] { width: 200px; accent-color: var(--accent-rf1); }
+.slider-val {
+  font-family: var(--font-mono); font-size: 15px; font-weight: 700;
+  min-width: 32px; text-align: center;
+}
+
+/* ===== MSE Readout ===== */
+.mse-readout { display: flex; justify-content: center; gap: 24px; margin-top: 12px; flex-wrap: wrap; }
+.mse-item { text-align: center; }
+.mse-item .label { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; }
+.mse-item .value { font-family: var(--font-mono); font-size: 22px; font-weight: 700; }
+.mse-item.ddim .label, .mse-item.ddim .value { color: var(--accent-ddim); }
+.mse-item.rf1 .label, .mse-item.rf1 .value { color: var(--accent-rf1); }
+.mse-item.rf2 .label, .mse-item.rf2 .value { color: var(--accent-rf2); }
+
+/* ===== Speedup Cards ===== */
+.speedup-cards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; margin-top: 20px; }
+.speedup-card {
+  padding: 16px; border-radius: 10px; text-align: center;
+  border: 1px solid var(--border);
+}
+.speedup-card .big { font-family: var(--font-mono); font-size: 28px; font-weight: 800; }
+.speedup-card .desc { font-size: 12px; color: var(--fg-muted); margin-top: 4px; }
+.speedup-card.ddim { background: var(--accent-ddim-light); }
+.speedup-card.ddim .big { color: var(--accent-ddim); }
+.speedup-card.rf1 { background: var(--accent-rf1-light); }
+.speedup-card.rf1 .big { color: var(--accent-rf1); }
+.speedup-card.rf2 { background: var(--accent-rf2-light); }
+.speedup-card.rf2 .big { color: var(--accent-rf2); }
+
+/* ===== Schedule Section ===== */
+.schedule-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; align-items: start; }
+.schedule-grid canvas { width: 100%; border-radius: 8px; border: 1px solid var(--border); background: var(--bg); }
+.xt-strip { display: flex; gap: 6px; flex-wrap: wrap; justify-content: center; }
+.xt-strip .xt-item { text-align: center; }
+.xt-strip .xt-item img { border-radius: 4px; border: 1px solid var(--border); width: 56px; height: 56px; image-rendering: pixelated; }
+.xt-strip .xt-item .t-label { font-family: var(--font-mono); font-size: 10px; color: var(--fg-muted); }
+
+/* ===== Forward Process ===== */
+.forward-row { display: flex; align-items: center; gap: 12px; margin-bottom: 16px; flex-wrap: wrap; }
+.forward-row .method-label {
+  font-weight: 700; font-size: 14px; min-width: 50px;
+  font-family: var(--font-mono);
+}
+.forward-row .formula {
+  font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted);
+  white-space: nowrap; min-width: 220px;
+}
+.forward-strip { display: flex; gap: 4px; }
+.forward-strip img { border-radius: 3px; width: 56px; height: 56px; image-rendering: pixelated; }
+.forward-highlight { outline: 3px solid; border-radius: 3px; }
+
+/* ===== Image Grid for Step Explorer ===== */
+.step-images { display: grid; grid-template-columns: repeat(4, 56px); gap: 4px; justify-content: center; margin-top: 8px; }
+.step-images img { width: 56px; height: 56px; border-radius: 4px; border: 1px solid var(--border); image-rendering: pixelated; }
+
+/* ===== Architecture Explorer ===== */
+.arch-pipeline {
+  display: flex; align-items: center; gap: 0; justify-content: center;
+  margin: 20px 0; flex-wrap: wrap; position: relative;
+}
+.arch-block {
+  padding: 10px 16px; border-radius: 8px; font-size: 12px; font-weight: 700;
+  text-align: center; cursor: pointer; transition: all 0.2s; border: 2px solid transparent;
+  min-width: 90px; position: relative; color: #fff;
+}
+.arch-block:hover { transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,0.2); }
+.arch-block.selected { border-color: var(--fg); transform: translateY(-3px); box-shadow: 0 4px 12px rgba(0,0,0,0.3); }
+.arch-block .dim { font-size: 10px; font-weight: 400; opacity: 0.85; display: block; margin-top: 2px; }
+.arch-arrow {
+  font-size: 20px; color: var(--fg-muted); padding: 0 4px; user-select: none;
+}
+.arch-detail {
+  background: var(--bg); border: 1px solid var(--border); border-radius: 10px;
+  padding: 20px; margin-top: 16px; min-height: 120px;
+  transition: all 0.3s;
+}
+.arch-detail h3 { font-size: 16px; margin-bottom: 8px; display: flex; align-items: center; gap: 8px; }
+.arch-detail .detail-badge {
+  font-size: 10px; padding: 2px 8px; border-radius: 4px; font-weight: 700; color: #fff;
+}
+.arch-detail p { font-size: 13px; color: var(--fg-muted); margin-bottom: 8px; }
+.arch-detail code {
+  font-family: var(--font-mono); font-size: 12px; background: var(--bg-card);
+  padding: 2px 6px; border-radius: 4px; border: 1px solid var(--border);
+}
+.arch-detail .tensor-flow {
+  display: flex; align-items: center; gap: 8px; margin: 12px 0; flex-wrap: wrap;
+}
+.arch-detail .tensor {
+  font-family: var(--font-mono); font-size: 11px; padding: 4px 10px;
+  border-radius: 6px; background: var(--bg-card); border: 1px solid var(--border);
+  white-space: nowrap;
+}
+.arch-detail .tensor-arrow { color: var(--fg-muted); font-size: 14px; }
+.arch-detail .param-count {
+  font-family: var(--font-mono); font-size: 13px; font-weight: 700;
+  color: var(--accent-rf1); margin-top: 8px;
+}
+
+/* ===== Block Visualizations ===== */
+.block-viz { margin: 14px 0 8px; }
+.block-viz svg { width: 100%; height: auto; display: block; }
+.block-viz svg text { font-family: var(--font-mono); }
+.block-viz .op-desc {
+  font-size: 12px; color: var(--fg-muted); margin-top: 8px;
+}
+
+/* ===== Reverse Trajectory Strip ===== */
+.rev-traj-section { margin-top: 16px; }
+.rev-traj-label { font-weight: 700; font-size: 13px; margin-bottom: 6px; }
+.rev-traj-strip { display: flex; gap: 3px; flex-wrap: wrap; align-items: center; }
+.rev-traj-strip img {
+  width: 48px; height: 48px; border-radius: 3px; border: 1px solid var(--border);
+  image-rendering: pixelated;
+}
+.rev-traj-strip .arrow-label { font-size: 10px; color: var(--fg-muted); }
+
+
+/* ===== Architecture Animation ===== */
+.anim-section { margin-top: 24px; border-top: 1px solid var(--border); padding-top: 20px; }
+.anim-section h3 { font-size: 15px; margin-bottom: 12px; }
+.anim-filmstrip {
+  display: flex; gap: 4px; overflow-x: auto; padding: 4px 0 8px;
+  scrollbar-width: thin;
+}
+.anim-filmstrip img {
+  width: 48px; height: 48px; border-radius: 4px; border: 2px solid transparent;
+  image-rendering: pixelated; cursor: pointer; transition: border-color 0.15s;
+  flex-shrink: 0;
+}
+.anim-filmstrip img:hover { border-color: var(--fg-muted); }
+.anim-filmstrip img.active { border-color: var(--accent-rf1); }
+.anim-controls {
+  display: flex; align-items: center; gap: 10px; margin: 8px 0 16px;
+  font-size: 12px;
+}
+.anim-controls button {
+  background: var(--bg-card); border: 1px solid var(--border); border-radius: 6px;
+  padding: 4px 12px; cursor: pointer; font-size: 13px; color: var(--fg);
+  transition: background 0.15s;
+}
+.anim-controls button:hover { background: var(--border); }
+.anim-controls input[type="range"] { flex: 1; max-width: 200px; }
+.anim-controls .step-label { font-family: var(--font-mono); min-width: 80px; }
+.anim-main {
+  display: grid; grid-template-columns: auto 1fr 1fr 1fr; gap: 16px;
+  align-items: start;
+}
+.anim-col { text-align: center; }
+.anim-col-title { font-size: 11px; font-weight: 700; color: var(--fg-muted); margin-bottom: 6px; text-transform: uppercase; letter-spacing: 0.5px; }
+.anim-col img.anim-large {
+  width: 112px; height: 112px; image-rendering: pixelated;
+  border-radius: 6px; border: 1px solid var(--border);
+}
+.anim-grid-2x2 {
+  display: grid; grid-template-columns: 1fr 1fr; gap: 4px;
+  justify-items: center;
+}
+.anim-grid-2x2 img {
+  width: 70px; height: 70px; image-rendering: pixelated;
+  border-radius: 4px; border: 1px solid var(--border);
+}
+.anim-grid-2x2 .anim-grid-label {
+  font-size: 9px; color: var(--fg-muted); margin-top: 1px;
+}
+@media (max-width: 768px) {
+  .anim-main { grid-template-columns: 1fr; }
+  .anim-col img.anim-large { width: 80px; height: 80px; }
+  .anim-grid-2x2 img { width: 56px; height: 56px; }
+}
+
+/* ===== Loading ===== */
+.loading {
+  text-align: center; padding: 40px; color: var(--fg-muted);
+  font-size: 14px;
+}
+.loading .spinner {
+  display: inline-block; width: 24px; height: 24px;
+  border: 3px solid var(--border); border-top-color: var(--accent-rf1);
+  border-radius: 50%; animation: spin 0.8s linear infinite;
+  margin-bottom: 12px;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
+/* ===== Responsive ===== */
+@media (max-width: 768px) {
+  .panel-grid { grid-template-columns: 1fr; }
+  .speedup-cards { grid-template-columns: 1fr; }
+  .schedule-grid { grid-template-columns: 1fr; }
+  .header h1 { font-size: 22px; }
+  .slider-wrap input[type="range"] { width: 140px; }
+  .arch-pipeline { gap: 4px; }
+  .arch-block { min-width: 70px; font-size: 10px; padding: 6px 8px; }
+}
+</style>
+</head>
+<body>
+
+<button class="theme-toggle" onclick="toggleTheme()" title="Toggle dark mode">&#x1f313;</button>
+
+<div class="container">
+  <div class="header">
+    <h1>Why Rectified Flow Beats Diffusion</h1>
+    <p>Interactive comparison using real PicoDiT outputs (1.30M params, class-conditional, MNIST). All images generated by trained models.</p>
+  </div>
+
+  <!-- Loading indicator -->
+  <div id="loading" class="loading">
+    <div class="spinner"></div>
+    <div>Loading visualization data from trained PicoDiT models...</div>
+  </div>
+
+  <div id="content" style="display:none">
+
+  <!-- Section 1: Architecture Explorer -->
+  <div class="card" id="sec-arch">
+    <h2><span class="num">1</span> PicoDiT Architecture Explorer</h2>
+    <div class="subtitle">Click any block to see tensor dimensions, parameters, and what it does.</div>
+
+    <div class="arch-pipeline" id="arch-pipeline">
+      <div class="arch-block" style="background:var(--arch-gray)" data-block="input" onclick="selectBlock('input')">
+        Input<span class="dim">28&times;28&times;1</span>
+      </div>
+      <span class="arch-arrow">&rarr;</span>
+      <div class="arch-block" style="background:var(--arch-blue)" data-block="patch" onclick="selectBlock('patch')">
+        Patch Embed<span class="dim">49&times;128</span>
+      </div>
+      <span class="arch-arrow">&rarr;</span>
+      <div class="arch-block" style="background:var(--arch-green)" data-block="pos" onclick="selectBlock('pos')">
+        + Pos Embed<span class="dim">49&times;128</span>
+      </div>
+      <span class="arch-arrow">&rarr;</span>
+      <div class="arch-block" style="background:var(--arch-purple)" data-block="dit" onclick="selectBlock('dit')">
+        DiT Block &times;4<span class="dim">49&times;128</span>
+      </div>
+      <span class="arch-arrow">&rarr;</span>
+      <div class="arch-block" style="background:var(--arch-red)" data-block="final" onclick="selectBlock('final')">
+        Final Layer<span class="dim">49&times;16</span>
+      </div>
+      <span class="arch-arrow">&rarr;</span>
+      <div class="arch-block" style="background:var(--arch-gray)" data-block="unpatch" onclick="selectBlock('unpatch')">
+        Unpatchify<span class="dim">28&times;28&times;1</span>
+      </div>
+    </div>
+
+    <!-- Conditioning path (below pipeline) -->
+    <div style="text-align:center;margin:-8px 0 12px;font-size:11px;color:var(--fg-muted)">
+      <span style="color:var(--arch-yellow);font-weight:700">&uarr; Timestep t</span> &rarr;
+      <span style="background:var(--arch-yellow);color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer" onclick="selectBlock('timestep')">
+        Timestep MLP
+      </span>
+      <span style="font-weight:700"> + </span>
+      <span style="color:var(--arch-orange,#e67e22);font-weight:700">&uarr; Class y</span> &rarr;
+      <span style="background:#e67e22;color:#fff;padding:2px 8px;border-radius:4px;font-size:11px;font-weight:700;cursor:pointer" onclick="selectBlock('class_embed')">
+        Label MLP
+      </span>
+      &rarr; <span style="color:var(--arch-yellow)">AdaLN-Zero &rarr; DiT Blocks + Final Layer</span>
+    </div>
+
+    <div class="arch-detail" id="arch-detail">
+      <h3>
+        <span class="detail-badge" id="detail-badge" style="background:var(--arch-gray)">Input</span>
+        <span id="detail-title">Click a block to explore</span>
+      </h3>
+      <p id="detail-desc">Select any component in the pipeline above to see its tensor shapes, parameter count, and operation details.</p>
+      <div class="tensor-flow" id="detail-tensors"></div>
+      <div id="detail-extra"></div>
+    </div>
+
+    <!-- Architecture Animation: Live Generation -->
+    <div class="anim-section" id="anim-section">
+      <h3>Live Generation: Digit "5" (1-RF, 10 steps)</h3>
+      <div class="anim-filmstrip" id="anim-filmstrip"></div>
+      <div class="anim-controls">
+        <button onclick="animStep(-1)" title="Previous">&laquo; Prev</button>
+        <button onclick="animToggle()" id="anim-play-btn">&#9654; Play</button>
+        <button onclick="animStep(1)" title="Next">Next &raquo;</button>
+        <input type="range" min="0" max="10" value="0" id="anim-slider" oninput="animGoTo(+this.value)">
+        <span class="step-label" id="anim-step-label">Step 0 / 10</span>
+      </div>
+      <div class="anim-main">
+        <div class="anim-col">
+          <div class="anim-col-title">Current x<sub>t</sub></div>
+          <img class="anim-large" id="anim-xt" src="" alt="x_t">
+          <div class="anim-col-title" style="margin-top:10px">Velocity v(x<sub>t</sub>, t)</div>
+          <img class="anim-large" id="anim-vel" src="" alt="velocity">
+        </div>
+        <div class="anim-col">
+          <div class="anim-col-title">Attention Maps (4 blocks)</div>
+          <div class="anim-grid-2x2" id="anim-attn-grid">
+            <div><img id="anim-attn-0" src="" alt="Block 0 attn"><div class="anim-grid-label">Block 0</div></div>
+            <div><img id="anim-attn-1" src="" alt="Block 1 attn"><div class="anim-grid-label">Block 1</div></div>
+            <div><img id="anim-attn-2" src="" alt="Block 2 attn"><div class="anim-grid-label">Block 2</div></div>
+            <div><img id="anim-attn-3" src="" alt="Block 3 attn"><div class="anim-grid-label">Block 3</div></div>
+          </div>
+        </div>
+        <div class="anim-col">
+          <div class="anim-col-title">Per-Block Velocity</div>
+          <div class="anim-grid-2x2" id="anim-pred-grid">
+            <div><img id="anim-pred-0" src="" alt="Block 0 vel"><div class="anim-grid-label">Block 0</div></div>
+            <div><img id="anim-pred-1" src="" alt="Block 1 vel"><div class="anim-grid-label">Block 1</div></div>
+            <div><img id="anim-pred-2" src="" alt="Block 2 vel"><div class="anim-grid-label">Block 2</div></div>
+            <div><img id="anim-pred-3" src="" alt="Block 3 vel"><div class="anim-grid-label">Block 3</div></div>
+          </div>
+        </div>
+        <div class="anim-col">
+          <div class="anim-col-title">Per-Block x&#x302;<sub>t+dt</sub></div>
+          <div class="anim-grid-2x2" id="anim-bxt-grid">
+            <div><img id="anim-bxt-0" src="" alt="Block 0 x_t"><div class="anim-grid-label">Block 0</div></div>
+            <div><img id="anim-bxt-1" src="" alt="Block 1 x_t"><div class="anim-grid-label">Block 1</div></div>
+            <div><img id="anim-bxt-2" src="" alt="Block 2 x_t"><div class="anim-grid-label">Block 2</div></div>
+            <div><img id="anim-bxt-3" src="" alt="Block 3 x_t"><div class="anim-grid-label">Block 3</div></div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 2: Trajectory Animation (Real PCA) -->
+  <div class="card" id="sec-traj">
+    <h2><span class="num">2</span> Real Trajectory Animation (PCA)</h2>
+    <div class="subtitle">Actual denoising trajectories from trained models projected to 2D via PCA. 5 samples each.</div>
+    <div class="panel-grid">
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-ddim)">DDIM</div>
+        <div class="panel-sublabel" id="str-ddim">L/D = ...</div>
+        <canvas id="traj-ddim"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-rf1)">1-Rectified Flow</div>
+        <div class="panel-sublabel" id="str-rf1">L/D = ...</div>
+        <canvas id="traj-rf1"></canvas>
+      </div>
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-rf2)">2-Rectified Flow</div>
+        <div class="panel-sublabel" id="str-rf2">L/D = ...</div>
+        <canvas id="traj-rf2"></canvas>
+      </div>
+    </div>
+    <div class="controls">
+      <button class="btn" id="traj-playpause" onclick="trajToggle()">&#x23F8; Pause</button>
+      <button class="btn" onclick="trajRestart()">&#x21BB; Restart</button>
+      <div class="slider-wrap">
+        <label>Speed</label>
+        <input type="range" min="1" max="5" value="2" id="traj-speed">
+        <span class="slider-val" id="traj-speed-val">1&times;</span>
+      </div>
+    </div>
+
+    <!-- Real reverse trajectory snapshots -->
+    <div class="rev-traj-section" id="rev-traj-section"></div>
+  </div>
+
+  <!-- Section 3: Step Count Explorer -->
+  <div class="card" id="sec-steps">
+    <h2><span class="num">3</span> Step Count Explorer</h2>
+    <div class="subtitle">Class-conditional vs unconditional generation. Both use the same 1.30M-param architecture &mdash; the only difference is whether real digit labels are provided during training. Compare <b>sharpness and coherence</b> across methods and step counts.</div>
+    <div class="controls" style="margin-bottom:16px">
+      <div class="slider-wrap">
+        <label>Steps:</label>
+        <select id="step-select" onchange="updateStepImages()" style="font-size:14px;padding:4px 8px;border-radius:6px;border:1px solid var(--border);background:var(--bg);color:var(--fg)">
+          <option value="1" selected>1</option>
+          <option value="2">2</option>
+          <option value="5">5</option>
+          <option value="10">10</option>
+          <option value="20">20</option>
+          <option value="50">50</option>
+        </select>
+      </div>
+    </div>
+
+    <div style="font-weight:700;font-size:13px;margin-bottom:6px;color:var(--fg)">Class-Conditional</div>
+    <div class="panel-grid">
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-ddim)">DDIM</div>
+        <div class="step-images" id="step-imgs-ddim"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-rf1)">1-RF</div>
+        <div class="step-images" id="step-imgs-rf1"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-rf2)">2-RF</div>
+        <div class="step-images" id="step-imgs-rf2"></div>
+      </div>
+    </div>
+
+    <div style="font-weight:700;font-size:13px;margin:16px 0 6px;color:var(--fg-muted)">Unconditional</div>
+    <div class="panel-grid">
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-ddim)">DDIM</div>
+        <div class="step-images" id="step-imgs-ddim-uncond"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-rf1)">1-RF</div>
+        <div class="step-images" id="step-imgs-rf1-uncond"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-label" style="color:var(--accent-rf2)">2-RF</div>
+        <div class="step-images" id="step-imgs-rf2-uncond"></div>
+      </div>
+    </div>
+
+    <div class="mse-readout">
+      <div class="mse-item ddim"><div class="label">DDIM MSE</div><div class="value" id="mse-ddim">-</div></div>
+      <div class="mse-item rf1"><div class="label">1-RF MSE</div><div class="value" id="mse-rf1">-</div></div>
+      <div class="mse-item rf2"><div class="label">2-RF MSE</div><div class="value" id="mse-rf2">-</div></div>
+    </div>
+  </div>
+
+  <!-- Section 4: Noise Schedule -->
+  <div class="card" id="sec-schedule">
+    <h2><span class="num">4</span> Noise Schedule Comparison</h2>
+    <div class="subtitle">Real MNIST digit mixed with noise. Cosine schedule (DDIM) vs linear (RF).</div>
+    <div class="schedule-grid">
+      <div>
+        <canvas id="schedule-chart" height="260"></canvas>
+        <div style="text-align:center;margin-top:4px;font-size:11px;color:var(--fg-muted)" id="schedule-tooltip">Hover over chart to inspect values</div>
+      </div>
+      <div>
+        <div style="font-weight:600;font-size:13px;margin-bottom:8px">DDIM: x<sub>t</sub> = &radic;&alpha;&#x0305;&middot;x&#x2080; + &radic;(1&minus;&alpha;&#x0305;)&middot;&epsilon;</div>
+        <div class="xt-strip" id="xt-ddim"></div>
+        <div style="font-weight:600;font-size:13px;margin:12px 0 8px">RF: x<sub>t</sub> = (1&minus;t)&middot;x&#x2080; + t&middot;&epsilon;</div>
+        <div class="xt-strip" id="xt-rf"></div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Section 5: Forward Process -->
+  <div class="card" id="sec-forward">
+    <h2><span class="num">5</span> Forward Process Animation</h2>
+    <div class="subtitle">Scrub through time to see real MNIST digit become noise. Both methods start from the same image.</div>
+    <div class="controls" style="margin-bottom:16px">
+      <div class="slider-wrap">
+        <label>t =</label>
+        <input type="range" min="0" max="10" value="0" id="forward-slider" oninput="updateForward()">
+        <span class="slider-val" id="forward-val">0.0</span>
+      </div>
+      <button class="btn" id="fwd-play" onclick="fwdToggle()">&#x25B6; Play</button>
+    </div>
+    <div class="forward-row">
+      <span class="method-label" style="color:var(--accent-ddim)">DDIM</span>
+      <span class="formula" id="fwd-formula-ddim">x_t = 1.00&middot;x&#x2080; + 0.00&middot;&epsilon;</span>
+      <img id="fwd-img-ddim" style="width:84px;height:84px;border-radius:4px;border:1px solid var(--border);image-rendering:pixelated">
+    </div>
+    <div class="forward-row">
+      <span class="method-label" style="color:var(--accent-rf1)">RF</span>
+      <span class="formula" id="fwd-formula-rf">x_t = 1.00&middot;x&#x2080; + 0.00&middot;&epsilon;</span>
+      <img id="fwd-img-rf" style="width:84px;height:84px;border-radius:4px;border:1px solid var(--border);image-rendering:pixelated">
+    </div>
+  </div>
+
+  <!-- Section 6: MSE Dashboard -->
+  <div class="card" id="sec-mse">
+    <h2><span class="num">6</span> MSE Dashboard</h2>
+    <div class="subtitle">Quantifying the practical payoff: fewer steps to reach the same quality.</div>
+    <canvas id="mse-chart" height="300"></canvas>
+    <div class="speedup-cards">
+      <div class="speedup-card rf1">
+        <div class="big">10&times;</div>
+        <div class="desc">5-step 1-RF matches<br>50-step DDIM quality</div>
+      </div>
+      <div class="speedup-card rf2">
+        <div class="big">25&times;</div>
+        <div class="desc">2-step 2-RF beats<br>50-step DDIM quality</div>
+      </div>
+      <div class="speedup-card ddim">
+        <div class="big">900&times;</div>
+        <div class="desc">1-step MSE improvement:<br>2-RF vs DDIM</div>
+      </div>
+    </div>
+  </div>
+
+
+  </div><!-- /content -->
+
+  <div style="text-align:center;padding:20px;color:var(--fg-muted);font-size:12px">
+    PicoDiT (1.26M params) &middot; MNIST &middot; JAX/Flax &middot; <a href="report.md" style="color:var(--accent-rf1)">Full Report</a>
+  </div>
+</div>
+
+<script>
+// ===== GLOBAL STATE =====
+let VIZ = null; // loaded data
+const COLORS = { ddim: '#d62728', rf1: '#1f77b4', rf2: '#ff7f0e' };
+
+// ===== UTILITIES =====
+function lerp(a, b, t) { return a + (b - a) * t; }
+function clamp(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+function easeOut(t) { return 1 - Math.pow(1 - t, 3); }
+
+function setupCanvas(canvas, w, h) {
+  const dpr = window.devicePixelRatio || 1;
+  canvas.width = w * dpr;
+  canvas.height = h * dpr;
+  canvas.style.width = w + 'px';
+  canvas.style.height = h + 'px';
+  const ctx = canvas.getContext('2d');
+  ctx.scale(dpr, dpr);
+  return ctx;
+}
+function getCSS(prop) { return getComputedStyle(document.documentElement).getPropertyValue(prop).trim(); }
+
+function cosineAlphaBar(t01) {
+  const s = 0.008;
+  const f = Math.cos(((t01 + s) / (1 + s)) * Math.PI / 2);
+  return clamp(f * f, 1e-5, 1.0);
+}
+
+function formatMSE(v) {
+  if (v >= 1) return v.toFixed(2);
+  if (v >= 0.01) return v.toFixed(3);
+  if (v >= 0.001) return v.toFixed(4);
+  if (v < 0.0001) return '<0.001';
+  return v.toFixed(4);
+}
+
+// ===== THEME =====
+function toggleTheme() {
+  const html = document.documentElement;
+  const isDark = html.getAttribute('data-theme') === 'dark';
+  html.setAttribute('data-theme', isDark ? '' : 'dark');
+  if (VIZ) { drawScheduleChart(); drawMSEChart(1); }
+}
+
+// ===== DATA LOADING =====
+let VIZ_DATA_EMBEDDED = null; // loaded via fetch
+
+async function loadData() {
+  if (!VIZ_DATA_EMBEDDED) {
+    const resp = await fetch("viz_data.json");
+    VIZ_DATA_EMBEDDED = await resp.json();
+  }
+  VIZ = VIZ_DATA_EMBEDDED;
+  document.getElementById("loading").style.display = "none";
+  document.getElementById("content").style.display = "block";
+  initAll();
+}
+
+function initAll() {
+  // Straightness labels
+  document.getElementById('str-ddim').textContent = `L/D = ${VIZ.straightness.ddim}`;
+  document.getElementById('str-rf1').textContent = `L/D = ${VIZ.straightness.rf1}`;
+  document.getElementById('str-rf2').textContent = `L/D = ${VIZ.straightness.rf2}`;
+
+  // Build x_t strips (Section 4)
+  buildXtStrips();
+
+  // Build reverse trajectory snapshots (Section 2)
+  buildRevTraj();
+
+  // Step explorer initial
+  updateStepImages();
+
+  // Forward process initial
+  updateForward();
+
+  // Schedule chart
+  drawScheduleChart();
+
+  // MSE chart
+  drawMSEChart(0);
+
+
+  // Start animation loop
+  requestAnimationFrame(animate);
+
+  // Observe for MSE animation
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach(entry => {
+      if (entry.isIntersecting && entry.target.id === 'sec-mse' && !mseAnimStarted) {
+        mseAnimStarted = true;
+        mseAnimProgress = 0;
+      }
+    });
+  }, { threshold: 0.2 });
+  document.querySelectorAll('.card').forEach(c => observer.observe(c));
+
+  // Resize handler
+  let resizeTimer;
+  window.addEventListener('resize', () => {
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(() => {
+      drawScheduleChart();
+      drawMSEChart(mseAnimProgress);
+    }, 100);
+  });
+
+  // Default architecture selection
+  selectBlock('input');
+
+  // Architecture animation
+  buildAnimFilmstrip();
+  animGoTo(0);
+}
+
+// ===== SECTION 1: ARCHITECTURE EXPLORER =====
+
+// --- Block Visualization SVG Builders ---
+
+function vizInput() {
+  // Show final generated digit from animation data
+  const frames = VIZ.arch_animation ? VIZ.arch_animation.frames : null;
+  const imgSrc = frames && frames[frames.length - 1] ? frames[frames.length - 1].x_t : '';
+  return `<div class="block-viz" style="display:flex;align-items:center;gap:16px;flex-wrap:wrap">
+    <div style="text-align:center">
+      ${imgSrc ? `<img src="data:image/png;base64,${imgSrc}" style="width:84px;height:84px;image-rendering:pixelated;border-radius:6px;border:1px solid var(--border)">` : '<div style="width:84px;height:84px;background:var(--bg-card);border-radius:6px;border:1px solid var(--border)"></div>'}
+      <div style="font-size:10px;color:var(--fg-muted);margin-top:4px">Sample output</div>
+    </div>
+    <div style="font-size:12px;color:var(--fg-muted);max-width:280px">
+      Each pixel is a float in [0, 1].<br>
+      During training: <code>x_t = (1-t)·ε + t·x₀</code><br>
+      At inference: starts as pure noise (t=0) and denoises to a clean image (t=1).
+    </div>
+  </div>`;
+}
+
+function vizPatchEmbed() {
+  // Animated: image → grid lines → patches separate → token bars
+  const W = 480, H = 180;
+  const pSz = 16; // each patch = 16px (represents 4×4 pixels)
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  // Phase 1: 28x28 image with grid overlay
+  const imgX = 10, imgY = 20, imgSz = 7 * pSz; // 112px exactly
+  // Clip path for rounded image area
+  svg += `<defs><clipPath id="pe-clip"><rect x="${imgX}" y="${imgY}" width="${imgSz}" height="${imgSz}" rx="4"/></clipPath></defs>`;
+  // Background
+  svg += `<rect x="${imgX}" y="${imgY}" width="${imgSz}" height="${imgSz}" rx="4" fill="var(--bg-card)" stroke="var(--border)"/>`;
+  // Pixel cells clipped to image bounds
+  svg += `<g clip-path="url(#pe-clip)">`;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = imgX + c * pSz, py = imgY + r * pSz;
+      const gray = Math.floor(40 + Math.random() * 60 + (r + c) * 8);
+      svg += `<rect x="${px}" y="${py}" width="${pSz}" height="${pSz}" fill="rgb(${gray},${gray},${gray})" opacity="0.6">
+        <animate attributeName="opacity" values="0;0;0.6;0.6" keyTimes="0;0.15;0.25;1" dur="7s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  // Grid lines clipped inside the image
+  for (let i = 1; i < 7; i++) {
+    svg += `<line x1="${imgX + i * pSz}" y1="${imgY}" x2="${imgX + i * pSz}" y2="${imgY + imgSz}" stroke="var(--arch-blue)" stroke-width="1.5" stroke-dasharray="3,2" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0.3;0.3" keyTimes="0;0.12;0.22;0.5;0.6;1" dur="7s" repeatCount="indefinite"/>
+    </line>`;
+    svg += `<line x1="${imgX}" y1="${imgY + i * pSz}" x2="${imgX + imgSz}" y2="${imgY + i * pSz}" stroke="var(--arch-blue)" stroke-width="1.5" stroke-dasharray="3,2" opacity="0">
+      <animate attributeName="opacity" values="0;0;1;1;0.3;0.3" keyTimes="0;0.12;0.22;0.5;0.6;1" dur="7s" repeatCount="indefinite"/>
+    </line>`;
+  }
+  svg += `</g>`; // end clip group
+  svg += `<text x="${imgX + imgSz/2}" y="${imgY - 5}" text-anchor="middle" font-size="10" fill="var(--fg-muted)">28×28 image</text>`;
+
+  // Arrow
+  svg += `<text x="138" y="${imgY + imgSz/2 + 4}" font-size="18" fill="var(--fg-muted)" opacity="0">→
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.3;0.4;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+
+  // Phase 2: 7x7 separated patches
+  const gridX = 160, gridY = 22, cellSz = 14, cellGap = 2;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = gridX + c * (cellSz + cellGap), py = gridY + r * (cellSz + cellGap);
+      const gray = Math.floor(50 + Math.random() * 50 + (r + c) * 8);
+      svg += `<rect x="${px}" y="${py}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="rgb(${gray},${gray},${gray})" stroke="var(--arch-blue)" stroke-width="0.7" opacity="0">
+        <animate attributeName="opacity" values="0;0;0;1;1;0.4;0.4" keyTimes="0;0.3;0.35;0.45;0.65;0.75;1" dur="7s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${gridX + 55}" y="${gridY - 5}" text-anchor="middle" font-size="10" fill="var(--fg-muted)" opacity="0">7×7 patches
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.35;0.45;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+
+  // Arrow
+  svg += `<text x="${gridX + 118}" y="${gridY + 56}" font-size="14" fill="var(--fg-muted)" opacity="0">Conv 4×4→
+    <animate attributeName="opacity" values="0;0;0;1;1" keyTimes="0;0.5;0.55;0.65;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+
+  // Phase 3: Token bars (49 tokens × 128-dim shown as colored bars)
+  const barX = 345, barY = 26, barW = 5, barH = 130;
+  const hues = [210, 220, 200, 230, 190, 240, 180];
+  for (let i = 0; i < 14; i++) { // show 14 representative bars out of 49
+    const px = barX + i * (barW + 1.5);
+    const hue = hues[i % 7];
+    svg += `<rect x="${px}" y="${barY}" width="${barW}" height="${barH}" rx="1.5" fill="hsl(${hue},55%,55%)" opacity="0">
+      <animate attributeName="opacity" values="0;0;0;0.85;0.85" keyTimes="0;0.6;${0.65 + i * 0.01};${0.7 + i * 0.01};1" dur="7s" repeatCount="indefinite"/>
+    </rect>`;
+  }
+  svg += `<text x="${barX + 8}" y="${barY + barH + 14}" font-size="9" fill="var(--fg-muted)" opacity="0">...×49 tokens
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.7;0.8;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+  svg += `<text x="${barX + 50}" y="${barY - 5}" text-anchor="middle" font-size="10" fill="var(--fg-muted)" opacity="0">128-dim each
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.7;0.8;1" dur="7s" repeatCount="indefinite"/>
+  </text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizPosEmbed() {
+  const W = 440, H = 130;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const cellSz = 13, gap = 1.5, gridSz = 7 * (cellSz + gap);
+
+  // Left grid: uniform tokens
+  const g1x = 10, gy = 18;
+  for (let r = 0; r < 7; r++)
+    for (let c = 0; c < 7; c++)
+      svg += `<rect x="${g1x + c*(cellSz+gap)}" y="${gy + r*(cellSz+gap)}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="var(--bg-card)" stroke="var(--border)" stroke-width="0.5"/>`;
+  svg += `<text x="${g1x + gridSz/2}" y="${gy - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Tokens</text>`;
+
+  // Plus sign
+  const plusX = g1x + gridSz + 12;
+  svg += `<text x="${plusX}" y="${gy + gridSz/2 + 4}" font-size="20" font-weight="700" fill="var(--fg-muted)">+</text>`;
+
+  // Middle grid: positional embedding (color-coded by position)
+  const g2x = plusX + 22;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const hue = Math.round(220 - (r + c) * 16); // blue → orange gradient
+      const delay = ((r + c) * 0.15).toFixed(2);
+      svg += `<rect x="${g2x + c*(cellSz+gap)}" y="${gy + r*(cellSz+gap)}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="hsl(${hue},60%,55%)" stroke="none">
+        <animate attributeName="opacity" values="0.5;1;0.5" dur="2.5s" begin="${delay}s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${g2x + gridSz/2}" y="${gy - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Pos Embed</text>`;
+
+  // Equals sign
+  const eqX = g2x + gridSz + 12;
+  svg += `<text x="${eqX}" y="${gy + gridSz/2 + 4}" font-size="20" font-weight="700" fill="var(--fg-muted)">=</text>`;
+
+  // Right grid: combined
+  const g3x = eqX + 22;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const hue = Math.round(220 - (r + c) * 16);
+      svg += `<rect x="${g3x + c*(cellSz+gap)}" y="${gy + r*(cellSz+gap)}" width="${cellSz}" height="${cellSz}" rx="1.5" fill="hsl(${hue},45%,45%)" stroke="var(--border)" stroke-width="0.5"/>`;
+    }
+  }
+  svg += `<text x="${g3x + gridSz/2}" y="${gy - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">Position-aware</text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}<div class="op-desc">Each of 49 positions gets a unique learnable 128-dim vector. The wave shows how spatial information flows into tokens.</div></div>`;
+}
+
+function vizTimestepEmbed() {
+  const W = 430, H = 120;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+
+  // Number line t: 0→1
+  const nlX = 15, nlY = 20, nlH = 80;
+  svg += `<line x1="${nlX}" y1="${nlY}" x2="${nlX}" y2="${nlY + nlH}" stroke="var(--fg-muted)" stroke-width="1.5"/>`;
+  svg += `<text x="${nlX}" y="${nlY - 4}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">t=1</text>`;
+  svg += `<text x="${nlX}" y="${nlY + nlH + 12}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">t=0</text>`;
+  // Animated dot
+  svg += `<circle cx="${nlX}" cy="${nlY + nlH/2}" r="5" fill="var(--arch-yellow)">
+    <animate attributeName="cy" values="${nlY + nlH};${nlY};${nlY + nlH}" dur="4s" repeatCount="indefinite"/>
+  </circle>`;
+
+  // Sinusoidal waves
+  const waveX = 40, waveW = 100, waveY = 25;
+  const freqs = [1, 2.5, 5];
+  freqs.forEach((freq, fi) => {
+    let d = `M ${waveX} ${waveY + 30 + fi * 20}`;
+    for (let x = 0; x <= waveW; x += 2) {
+      const y = waveY + 30 + fi * 20 + Math.sin(x * freq * 0.1) * 10;
+      d += ` L ${waveX + x} ${y}`;
+    }
+    const color = ['#f59e0b', '#eab308', '#d97706'][fi];
+    svg += `<path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" opacity="0.7">
+      <animate attributeName="stroke-dashoffset" values="0;-${waveW}" dur="${1.5 / freq}s" repeatCount="indefinite"/>
+    </path>`;
+  });
+  svg += `<text x="${waveX + waveW/2}" y="${waveY + 5}" text-anchor="middle" font-size="9" fill="var(--fg-muted)">sin/cos frequencies</text>`;
+
+  // Arrow
+  svg += `<text x="${waveX + waveW + 10}" y="65" font-size="16" fill="var(--fg-muted)">→</text>`;
+
+  // MLP box
+  const mlpX = waveX + waveW + 30, mlpW = 90, mlpH = 60;
+  svg += `<rect x="${mlpX}" y="30" width="${mlpW}" height="${mlpH}" rx="6" fill="var(--bg-card)" stroke="var(--arch-yellow)" stroke-width="1.5"/>`;
+  svg += `<text x="${mlpX + mlpW/2}" y="52" text-anchor="middle" font-size="10" fill="var(--fg)">Dense → SiLU</text>`;
+  svg += `<text x="${mlpX + mlpW/2}" y="68" text-anchor="middle" font-size="10" fill="var(--fg)">Dense</text>`;
+  svg += `<text x="${mlpX + mlpW/2}" y="82" text-anchor="middle" font-size="9" fill="var(--fg-muted)">128→128→128</text>`;
+
+  // Arrow → output
+  svg += `<text x="${mlpX + mlpW + 8}" y="65" font-size="16" fill="var(--fg-muted)">→</text>`;
+
+  // Output bar
+  const outX = mlpX + mlpW + 28, outW = 60, outH = 50;
+  svg += `<rect x="${outX}" y="35" width="${outW}" height="${outH}" rx="4" fill="var(--arch-yellow)" opacity="0.3" stroke="var(--arch-yellow)" stroke-width="1"/>`;
+  svg += `<text x="${outX + outW/2}" y="63" text-anchor="middle" font-size="10" font-weight="700" fill="var(--arch-yellow)">t_emb</text>`;
+  svg += `<text x="${outX + outW/2}" y="77" text-anchor="middle" font-size="8" fill="var(--fg-muted)">128-dim</text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizClassEmbed() {
+  const W = 430, H = 120;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+
+  // Lookup table: 10 cells
+  const tblX = 10, tblY = 8, cellW = 28, cellH = 10;
+  for (let i = 0; i < 10; i++) {
+    const isTarget = i === 5;
+    const y = tblY + i * (cellH + 1.5);
+    svg += `<rect x="${tblX}" y="${y}" width="${cellW}" height="${cellH}" rx="2"
+      fill="${isTarget ? '#e67e22' : 'var(--bg-card)'}" stroke="${isTarget ? '#e67e22' : 'var(--border)'}" stroke-width="${isTarget ? 1.5 : 0.5}"
+      opacity="${isTarget ? 1 : 0.5}">
+      ${isTarget ? `<animate attributeName="opacity" values="1;0.6;1" dur="1.5s" repeatCount="indefinite"/>` : ''}
+    </rect>`;
+    svg += `<text x="${tblX + cellW + 4}" y="${y + cellH - 1.5}" font-size="8" fill="${isTarget ? '#e67e22' : 'var(--fg-muted)'}" font-weight="${isTarget ? '700' : '400'}">${i}</text>`;
+  }
+  svg += `<text x="${tblX + cellW/2}" y="${tblY - 3}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">Embed</text>`;
+
+  // Arrow
+  svg += `<text x="60" y="65" font-size="14" fill="var(--fg-muted)">→</text>`;
+  svg += `<text x="75" y="55" font-size="9" fill="var(--fg-muted)">lookup</text>`;
+
+  // 128-dim bar from lookup
+  svg += `<rect x="95" y="45" width="50" height="30" rx="4" fill="#e67e22" opacity="0.3" stroke="#e67e22" stroke-width="1"/>`;
+  svg += `<text x="120" y="64" text-anchor="middle" font-size="8" fill="#e67e22">128-d</text>`;
+
+  // Arrow
+  svg += `<text x="155" y="65" font-size="14" fill="var(--fg-muted)">→</text>`;
+
+  // MLP box
+  svg += `<rect x="175" y="35" width="85" height="50" rx="6" fill="var(--bg-card)" stroke="#e67e22" stroke-width="1.5"/>`;
+  svg += `<text x="217" y="55" text-anchor="middle" font-size="10" fill="var(--fg)">Dense → SiLU</text>`;
+  svg += `<text x="217" y="70" text-anchor="middle" font-size="10" fill="var(--fg)">Dense</text>`;
+
+  // Arrow → output
+  svg += `<text x="270" y="65" font-size="14" fill="var(--fg-muted)">→</text>`;
+
+  // Output: c_emb
+  svg += `<rect x="290" y="40" width="55" height="40" rx="4" fill="#e67e22" opacity="0.3" stroke="#e67e22" stroke-width="1"/>`;
+  svg += `<text x="317" y="60" text-anchor="middle" font-size="10" font-weight="700" fill="#e67e22">c_emb</text>`;
+  svg += `<text x="317" y="73" text-anchor="middle" font-size="8" fill="var(--fg-muted)">128-d</text>`;
+
+  // Plus with timestep
+  svg += `<text x="355" y="55" font-size="9" fill="var(--fg-muted)">+ t_emb</text>`;
+  svg += `<text x="355" y="68" font-size="9" fill="var(--fg-muted)">= c</text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizDiTBlock() {
+  // Full internal data-flow diagram with animated pulse
+  const W = 520, H = 185;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+
+  // Configuration
+  const y1 = 55, boxH = 26, boxR = 5;
+  const purple = 'var(--arch-purple)', purpleLight = 'hsl(258,58%,35%)';
+
+  // Define the path for the data pulse
+  // Boxes: x_in → LN → Mod → Attn → Gate → Add → LN → Mod → MLP → Gate → Add → out
+  const boxes = [
+    { x: 2,   w: 24, label: 'x',       fill: 'var(--bg-card)', stroke: 'var(--border)' },
+    { x: 38,  w: 28, label: 'LN',      fill: 'var(--bg-card)', stroke: purple },
+    { x: 78,  w: 38, label: '×γ₁+β₁', fill: 'var(--bg-card)', stroke: purple },
+    { x: 128, w: 50, label: 'Attn 4h', fill: purpleLight,      stroke: purple },
+    { x: 190, w: 28, label: '×α₁',    fill: 'var(--bg-card)', stroke: purple },
+    { x: 230, w: 22, label: '⊕',       fill: 'var(--bg-card)', stroke: 'var(--fg-muted)' },
+    { x: 264, w: 28, label: 'LN',      fill: 'var(--bg-card)', stroke: purple },
+    { x: 304, w: 38, label: '×γ₂+β₂', fill: 'var(--bg-card)', stroke: purple },
+    { x: 354, w: 40, label: 'MLP',     fill: purpleLight,      stroke: purple },
+    { x: 406, w: 28, label: '×α₂',    fill: 'var(--bg-card)', stroke: purple },
+    { x: 446, w: 22, label: '⊕',       fill: 'var(--bg-card)', stroke: 'var(--fg-muted)' },
+    { x: 480, w: 30, label: 'out',     fill: 'var(--bg-card)', stroke: 'var(--border)' },
+  ];
+
+  // Draw boxes
+  boxes.forEach(b => {
+    svg += `<rect x="${b.x}" y="${y1}" width="${b.w}" height="${boxH}" rx="${boxR}" fill="${b.fill}" stroke="${b.stroke}" stroke-width="1.2"/>`;
+    svg += `<text x="${b.x + b.w/2}" y="${y1 + boxH/2 + 4}" text-anchor="middle" font-size="${b.label.length > 4 ? 8 : 9}" fill="var(--fg)" font-weight="${b.label === 'Attn 4h' || b.label === 'MLP' ? '700' : '400'}">${b.label}</text>`;
+  });
+
+  // Arrows between boxes
+  for (let i = 0; i < boxes.length - 1; i++) {
+    const x1 = boxes[i].x + boxes[i].w + 1, x2 = boxes[i+1].x - 1;
+    if (x2 - x1 > 3) {
+      svg += `<line x1="${x1}" y1="${y1 + boxH/2}" x2="${x2}" y2="${y1 + boxH/2}" stroke="var(--fg-muted)" stroke-width="0.8" marker-end="none"/>`;
+    }
+  }
+
+  // Residual connections (curved paths underneath)
+  // Residual 1: from x_in (box 0) to Add1 (box 5)
+  const r1x1 = boxes[0].x + boxes[0].w/2, r1x2 = boxes[5].x + boxes[5].w/2;
+  svg += `<path d="M ${r1x1} ${y1 + boxH} Q ${r1x1} ${y1 + boxH + 28} ${(r1x1+r1x2)/2} ${y1 + boxH + 28} Q ${r1x2} ${y1 + boxH + 28} ${r1x2} ${y1 + boxH}"
+    fill="none" stroke="var(--accent-rf1)" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.6"/>`;
+  svg += `<text x="${(r1x1+r1x2)/2}" y="${y1 + boxH + 40}" text-anchor="middle" font-size="8" fill="var(--accent-rf1)" opacity="0.7">residual</text>`;
+
+  // Residual 2: from Add1 (box 5) to Add2 (box 10)
+  const r2x1 = boxes[5].x + boxes[5].w/2, r2x2 = boxes[10].x + boxes[10].w/2;
+  svg += `<path d="M ${r2x1} ${y1 + boxH} Q ${r2x1} ${y1 + boxH + 22} ${(r2x1+r2x2)/2} ${y1 + boxH + 22} Q ${r2x2} ${y1 + boxH + 22} ${r2x2} ${y1 + boxH}"
+    fill="none" stroke="var(--accent-rf1)" stroke-width="1.2" stroke-dasharray="4,3" opacity="0.6"/>`;
+  svg += `<text x="${(r2x1+r2x2)/2}" y="${y1 + boxH + 34}" text-anchor="middle" font-size="8" fill="var(--accent-rf1)" opacity="0.7">residual</text>`;
+
+  // Conditioning arrows from below to Mod1 and Mod2
+  const cY = y1 - 22;
+  [2, 7].forEach((bi, ci) => {
+    const cx = boxes[bi].x + boxes[bi].w/2;
+    svg += `<line x1="${cx}" y1="${cY + 8}" x2="${cx}" y2="${y1 - 1}" stroke="var(--arch-yellow)" stroke-width="1.2" marker-end="none"/>`;
+    svg += `<polygon points="${cx-3},${y1-1} ${cx+3},${y1-1} ${cx},${y1+2}" fill="var(--arch-yellow)"/>`;
+  });
+  // Also gate connections
+  [4, 9].forEach((bi) => {
+    const cx = boxes[bi].x + boxes[bi].w/2;
+    svg += `<line x1="${cx}" y1="${cY + 8}" x2="${cx}" y2="${y1 - 1}" stroke="var(--arch-yellow)" stroke-width="0.8" stroke-dasharray="2,2"/>`;
+  });
+  svg += `<text x="${(boxes[2].x + boxes[9].x + boxes[9].w)/2}" y="${cY + 5}" text-anchor="middle" font-size="9" font-weight="700" fill="var(--arch-yellow)">c = t_emb + class_emb → AdaLN-Zero (γ₁,β₁,α₁,γ₂,β₂,α₂)</text>`;
+
+  // Animated data pulse (travels along the main path)
+  const pulsePathPts = boxes.map(b => `${b.x + b.w/2},${y1 + boxH/2}`).join(' ');
+  // Build a motion path from box centers
+  let motionPath = `M ${boxes[0].x + boxes[0].w/2} ${y1 + boxH/2}`;
+  boxes.slice(1).forEach(b => { motionPath += ` L ${b.x + b.w/2} ${y1 + boxH/2}`; });
+
+  svg += `<circle r="4" fill="var(--accent-rf1)" opacity="0.9">
+    <animateMotion dur="4s" repeatCount="indefinite" path="${motionPath}"/>
+    <animate attributeName="opacity" values="0.9;0.5;0.9" dur="0.5s" repeatCount="indefinite"/>
+  </circle>`;
+
+  // Labels
+  svg += `<text x="${boxes[3].x + boxes[3].w/2}" y="${y1 + boxH + 54}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">Self-Attention: Q,K,V ∈ ℝ⁴⁹ˣ¹²⁸, 4 heads × 32 dim</text>`;
+  svg += `<text x="${boxes[8].x + boxes[8].w/2}" y="${y1 + boxH + 54}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">MLP: 128→512→128 (GELU)</text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizFinalLayer() {
+  const W = 400, H = 100;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+  const y = 35, boxH = 30;
+
+  // LN box
+  svg += `<rect x="5" y="${y}" width="30" height="${boxH}" rx="4" fill="var(--bg-card)" stroke="var(--arch-red)" stroke-width="1.2"/>`;
+  svg += `<text x="20" y="${y+boxH/2+4}" text-anchor="middle" font-size="9" fill="var(--fg)">LN</text>`;
+
+  svg += `<text x="42" y="${y+boxH/2+4}" font-size="14" fill="var(--fg-muted)">→</text>`;
+
+  // Modulate
+  svg += `<rect x="55" y="${y}" width="45" height="${boxH}" rx="4" fill="var(--bg-card)" stroke="var(--arch-red)" stroke-width="1.2"/>`;
+  svg += `<text x="77" y="${y+boxH/2+4}" text-anchor="middle" font-size="9" fill="var(--fg)">×γ+β</text>`;
+
+  // Conditioning arrow
+  svg += `<line x1="77" y1="${y-12}" x2="77" y2="${y-1}" stroke="var(--arch-yellow)" stroke-width="1.2"/>`;
+  svg += `<polygon points="74,${y-1} 80,${y-1} 77,${y+2}" fill="var(--arch-yellow)"/>`;
+  svg += `<text x="77" y="${y-16}" text-anchor="middle" font-size="8" fill="var(--arch-yellow)">c</text>`;
+
+  svg += `<text x="108" y="${y+boxH/2+4}" font-size="14" fill="var(--fg-muted)">→</text>`;
+
+  // Wide bar (128-dim)
+  const barY = y + 2;
+  svg += `<rect x="125" y="${barY}" width="80" height="${boxH-4}" rx="3" fill="var(--arch-red)" opacity="0.25" stroke="var(--arch-red)" stroke-width="1"/>`;
+  svg += `<text x="165" y="${barY + (boxH-4)/2 + 4}" text-anchor="middle" font-size="9" fill="var(--arch-red)" font-weight="700">128-dim</text>`;
+
+  // Animated compression arrow
+  svg += `<text x="215" y="${y+boxH/2+4}" font-size="10" fill="var(--fg-muted)">Dense→</text>`;
+
+  // Narrow bar (16-dim)
+  svg += `<rect x="265" y="${barY + 5}" width="30" height="${boxH-14}" rx="3" fill="var(--arch-red)" opacity="0.5" stroke="var(--arch-red)" stroke-width="1.5">
+    <animate attributeName="width" values="80;30;30" keyTimes="0;0.4;1" dur="3s" repeatCount="indefinite"/>
+    <animate attributeName="x" values="265;265;265" dur="3s" repeatCount="indefinite"/>
+  </rect>`;
+  svg += `<text x="280" y="${barY + (boxH-4)/2 + 2}" text-anchor="middle" font-size="9" fill="var(--arch-red)" font-weight="700">16</text>`;
+  svg += `<text x="280" y="${y+boxH+14}" text-anchor="middle" font-size="8" fill="var(--fg-muted)">= 4×4×1 pixels</text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+function vizUnpatchify() {
+  const W = 480, H = 150;
+  let svg = `<svg viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg" style="max-width:${W}px">`;
+
+  // Phase 1: Token strip (show ~14 representative tokens)
+  const stripX = 10, stripY = 40, cellSz = 8;
+  for (let i = 0; i < 14; i++) {
+    const gray = Math.floor(80 + Math.random() * 80);
+    svg += `<rect x="${stripX + i * (cellSz+2)}" y="${stripY}" width="${cellSz}" height="${cellSz * 3}" rx="1" fill="rgb(${gray},${gray},${gray})" stroke="var(--border)" stroke-width="0.5" opacity="0">
+      <animate attributeName="opacity" values="0.8;0.8;0;0" keyTimes="0;0.3;0.45;1" dur="6s" repeatCount="indefinite"/>
+    </rect>`;
+  }
+  svg += `<text x="${stripX + 70}" y="${stripY - 6}" text-anchor="middle" font-size="9" fill="var(--fg-muted)" opacity="0">
+    49 × 16 (patch tokens)
+    <animate attributeName="opacity" values="1;1;0;0" keyTimes="0;0.3;0.45;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+
+  // Arrow
+  svg += `<text x="${stripX + 150}" y="${stripY + 14}" font-size="14" fill="var(--fg-muted)" opacity="0">reshape→
+    <animate attributeName="opacity" values="0;0;1;1;0;0" keyTimes="0;0.25;0.35;0.5;0.6;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+
+  // Phase 2: 7x7 grid of patches
+  const gridX = 220, gridY = 12, patchSz = 14, patchGap = 2;
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = gridX + c * (patchSz + patchGap), py = gridY + r * (patchSz + patchGap);
+      const gray = Math.floor(60 + Math.random() * 80 + (6-r) * 5 + (3-Math.abs(c-3)) * 8);
+      svg += `<rect x="${px}" y="${py}" width="${patchSz}" height="${patchSz}" rx="1" fill="rgb(${gray},${gray},${gray})" stroke="var(--border)" stroke-width="0.3" opacity="0">
+        <animate attributeName="opacity" values="0;0;0.9;0.9;0.9" keyTimes="0;0.35;0.5;0.7;1" dur="6s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${gridX + 55}" y="${gridY - 3}" text-anchor="middle" font-size="9" fill="var(--fg-muted)" opacity="0">7×7 patch grid
+    <animate attributeName="opacity" values="0;0;1;1;0.3;0.3" keyTimes="0;0.35;0.5;0.7;0.8;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+
+  // Phase 3: Merged 28x28 image
+  const imgX = 370, imgY = 15, imgSz = 112;
+  svg += `<rect x="${imgX}" y="${imgY}" width="${imgSz}" height="${imgSz}" rx="4" fill="var(--bg-card)" stroke="var(--border)" opacity="0">
+    <animate attributeName="opacity" values="0;0;0;1;1" keyTimes="0;0.6;0.65;0.78;1" dur="6s" repeatCount="indefinite"/>
+  </rect>`;
+  // Simulated image content
+  for (let r = 0; r < 7; r++) {
+    for (let c = 0; c < 7; c++) {
+      const px = imgX + c * 16, py = imgY + r * 16;
+      const gray = Math.floor(60 + Math.random() * 80 + (6-r) * 5 + (3-Math.abs(c-3)) * 8);
+      svg += `<rect x="${px}" y="${py}" width="16" height="16" fill="rgb(${gray},${gray},${gray})" opacity="0">
+        <animate attributeName="opacity" values="0;0;0;0.7;0.7" keyTimes="0;0.65;0.72;0.82;1" dur="6s" repeatCount="indefinite"/>
+      </rect>`;
+    }
+  }
+  svg += `<text x="${imgX + imgSz/2}" y="${imgY + imgSz + 14}" text-anchor="middle" font-size="9" fill="var(--fg-muted)" opacity="0">28×28×1 output
+    <animate attributeName="opacity" values="0;0;1;1" keyTimes="0;0.75;0.85;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+
+  // "merge→" label rendered last so it's on top of all rects
+  const gridW = 7 * (patchSz + patchGap);
+  const mergeX = gridX + gridW + 4, mergeY = gridY + gridW / 2 + 4;
+  svg += `<text x="${mergeX}" y="${mergeY}" font-size="12" fill="var(--fg-muted)" opacity="0">merge →
+    <animate attributeName="opacity" values="0;0;0;1;1" keyTimes="0;0.55;0.6;0.7;1" dur="6s" repeatCount="indefinite"/>
+  </text>`;
+
+  svg += '</svg>';
+  return `<div class="block-viz">${svg}</div>`;
+}
+
+const ARCH_BLOCKS = {
+  input: {
+    title: 'Input Image',
+    color: 'var(--arch-gray)',
+    desc: 'A 28×28 grayscale MNIST image (or noisy version during training). Pixel values in [0, 1].',
+    tensors: [['B×28×28×1', 'Input image']],
+    vizFn: vizInput,
+    extra: '<div id="viz-input"></div><div class="param-count">Parameters: 0 (data)</div>',
+  },
+  patch: {
+    title: 'Patch Embedding',
+    color: 'var(--arch-blue)',
+    desc: 'Splits the image into 4×4 non-overlapping patches and projects each to 128 dimensions using a strided convolution. 7×7 = 49 patches become 49 tokens.',
+    tensors: [['B×28×28×1', 'Image'], ['B×49×128', 'Patch tokens']],
+    vizFn: vizPatchEmbed,
+    extra: '<div id="viz-patch"></div><div style="margin:8px 0;font-size:12px;color:var(--fg-muted)"><b>Operation:</b> <code>Conv2d(1→128, kernel=4×4, stride=4)</code> then reshape to sequence</div><div class="param-count">Parameters: 4×4×1×128 + 128 = 2,176</div>',
+  },
+  pos: {
+    title: 'Positional Embedding',
+    color: 'var(--arch-green)',
+    desc: 'Adds a learnable positional embedding to each patch token so the transformer knows spatial position. Each of the 49 positions gets a unique 128-dim vector.',
+    tensors: [['B×49×128', 'Tokens'], ['B×49×128', '+ pos embed']],
+    vizFn: vizPosEmbed,
+    extra: '<div id="viz-pos"></div><div class="param-count">Parameters: 49×128 = 6,272</div>',
+  },
+  timestep: {
+    title: 'Timestep Embedding',
+    color: 'var(--arch-yellow)',
+    desc: 'Converts scalar timestep t∈[0,1] to a 128-dim vector using sinusoidal frequencies + 2-layer MLP. This is summed with the class embedding to form the conditioning vector c, which modulates DiT Blocks and Final Layer via AdaLN-Zero.',
+    tensors: [['B', 'Scalar t'], ['B×128', 'Sinusoidal'], ['B×128', 't embedding']],
+    vizFn: vizTimestepEmbed,
+    extra: '<div id="viz-timestep"></div><div style="margin:8px 0;font-size:12px;color:var(--fg-muted)"><b>Conditioning:</b> <code>c = t_emb + class_emb</code> → feeds into AdaLN-Zero<br><b>AdaLN-Zero:</b> In each DiT Block, <code>c → Dense(128→768) → (γ₁,β₁,α₁,γ₂,β₂,α₂)</code><br>initialized to zero so the model starts as identity</div><div class="param-count">Parameters: 128×128 + 128 + 128×128 + 128 = 33,024</div>',
+  },
+  class_embed: {
+    title: 'Class Label Embedding',
+    color: '#e67e22',
+    desc: 'Embeds the digit class label (0–9) into a 128-dim vector via a learned embedding table + 2-layer MLP. Summed with the timestep embedding to form the conditioning vector c = t_emb + class_emb.',
+    tensors: [['B', 'Class y ∈ {0..9}'], ['B×128', 'Lookup'], ['B×128', 'Class embedding']],
+    vizFn: vizClassEmbed,
+    extra: '<div id="viz-class_embed"></div><div class="param-count">Parameters: 10×128 + 128×128 + 128 + 128×128 + 128 = 34,304</div>',
+  },
+  dit: {
+    title: 'DiT Block (×4)',
+    color: 'var(--arch-purple)',
+    desc: '4 transformer blocks with adaptive layer normalization. Each block: LayerNorm → modulate(γ₁,β₁) → Self-Attention → gate(α₁) → residual → LayerNorm → modulate(γ₂,β₂) → MLP → gate(α₂) → residual.',
+    tensors: [['B×49×128', 'Input'], ['B×49×128', 'After Attn+MLP']],
+    vizFn: vizDiTBlock,
+    extra: '<div id="viz-dit"></div><div class="param-count">Per block: 18×128² + 15×128 = 296,448 + 1,920 = 298,368<br>×4 blocks = 1,193,472 parameters</div>',
+  },
+  final: {
+    title: 'Final Layer',
+    color: 'var(--arch-red)',
+    desc: 'Projects each token from 128 dims to patch_size²×channels = 16 values (one per pixel in the 4×4 patch). Uses AdaLN-Zero modulation from timestep conditioning.',
+    tensors: [['B×49×128', 'Tokens'], ['B×49×16', 'Patch pixels']],
+    vizFn: vizFinalLayer,
+    extra: '<div id="viz-final"></div><div class="param-count">Parameters: 128×256 + 128×16 = 34,816</div>',
+  },
+  unpatch: {
+    title: 'Unpatchify',
+    color: 'var(--arch-gray)',
+    desc: 'Reshapes the 49 patch predictions (each 16 values = 4×4×1) back into a 28×28×1 image. This is a pure reshape, no learnable parameters.',
+    tensors: [['B×49×16', 'Patches'], ['B×7×7×4×4×1', 'Grid'], ['B×28×28×1', 'Output']],
+    vizFn: vizUnpatchify,
+    extra: '<div id="viz-unpatch"></div><div class="param-count">Parameters: 0 (reshape only)</div><div style="margin-top:8px;font-size:12px"><b>Total model:</b> <span style="color:var(--accent-rf1);font-weight:700">1,298,192 parameters</span> (class-conditional)</div>',
+  },
+};
+
+function selectBlock(id) {
+  // Update selection visual
+  document.querySelectorAll('.arch-block').forEach(b => b.classList.remove('selected'));
+  const el = document.querySelector(`.arch-block[data-block="${id}"]`);
+  if (el) el.classList.add('selected');
+
+  const info = ARCH_BLOCKS[id];
+  if (!info) return;
+
+  document.getElementById('detail-badge').style.background = info.color;
+  document.getElementById('detail-badge').textContent = info.title.split(' ')[0];
+  document.getElementById('detail-title').textContent = info.title;
+  document.getElementById('detail-desc').textContent = info.desc;
+
+  const tensorDiv = document.getElementById('detail-tensors');
+  tensorDiv.innerHTML = '';
+  info.tensors.forEach((t, i) => {
+    if (i > 0) tensorDiv.innerHTML += '<span class="tensor-arrow">→</span>';
+    tensorDiv.innerHTML += `<span class="tensor" title="${t[1]}">${t[0]}</span>`;
+  });
+
+  document.getElementById('detail-extra').innerHTML = info.extra || '';
+
+  // Populate visualization if available
+  if (info.vizFn) {
+    const vizEl = document.getElementById('viz-' + id);
+    if (vizEl) vizEl.innerHTML = info.vizFn();
+  }
+}
+
+// ===== SECTION 1b: ARCHITECTURE ANIMATION =====
+let animPlaying = false;
+let animTimer = null;
+let animStep_ = 0;
+
+function buildAnimFilmstrip() {
+  const anim = VIZ.arch_animation;
+  if (!anim) { document.getElementById('anim-section').style.display = 'none'; return; }
+  const strip = document.getElementById('anim-filmstrip');
+  strip.innerHTML = '';
+  anim.frames.forEach((f, i) => {
+    const img = document.createElement('img');
+    img.src = 'data:image/png;base64,' + f.x_t;
+    img.title = i === 0 ? 'Pure noise' : `Step ${i} (t=${f.t.toFixed(2)})`;
+    img.onclick = () => animGoTo(i);
+    strip.appendChild(img);
+  });
+  document.getElementById('anim-slider').max = anim.frames.length - 1;
+}
+
+function animGoTo(step) {
+  const anim = VIZ.arch_animation;
+  if (!anim) return;
+  step = Math.max(0, Math.min(step, anim.frames.length - 1));
+  animStep_ = step;
+  const f = anim.frames[step];
+
+  // Update filmstrip active
+  document.querySelectorAll('#anim-filmstrip img').forEach((img, i) => {
+    img.classList.toggle('active', i === step);
+  });
+
+  // Update slider + label
+  document.getElementById('anim-slider').value = step;
+  document.getElementById('anim-step-label').textContent =
+    step === 0 ? 'Pure noise (t=0)' : `Step ${step} / ${anim.steps} (t=${f.t.toFixed(2)})`;
+
+  // Update main images
+  document.getElementById('anim-xt').src = 'data:image/png;base64,' + f.x_t;
+  const velImg = document.getElementById('anim-vel');
+  if (f.velocity) {
+    velImg.src = 'data:image/png;base64,' + f.velocity;
+    velImg.style.display = '';
+  } else {
+    velImg.style.display = 'none';
+  }
+
+  // Attention heatmaps
+  for (let b = 0; b < 4; b++) {
+    const el = document.getElementById('anim-attn-' + b);
+    if (f.attention && f.attention[b]) {
+      el.src = 'data:image/png;base64,' + f.attention[b];
+      el.style.opacity = '1';
+    } else {
+      el.src = '';
+      el.style.opacity = '0.2';
+    }
+  }
+
+  // Block velocity predictions
+  for (let b = 0; b < 4; b++) {
+    const el = document.getElementById('anim-pred-' + b);
+    if (f.block_preds && f.block_preds[b]) {
+      el.src = 'data:image/png;base64,' + f.block_preds[b];
+      el.style.opacity = '1';
+    } else {
+      el.src = '';
+      el.style.opacity = '0.2';
+    }
+  }
+
+  // Per-block x_t predictions
+  for (let b = 0; b < 4; b++) {
+    const el = document.getElementById('anim-bxt-' + b);
+    if (f.block_xt && f.block_xt[b]) {
+      el.src = 'data:image/png;base64,' + f.block_xt[b];
+      el.style.opacity = '1';
+    } else {
+      el.src = '';
+      el.style.opacity = '0.2';
+    }
+  }
+}
+
+function animToggle() {
+  animPlaying = !animPlaying;
+  const btn = document.getElementById('anim-play-btn');
+  if (animPlaying) {
+    btn.innerHTML = '&#9646;&#9646; Pause';
+    animTimer = setInterval(() => {
+      const anim = VIZ.arch_animation;
+      if (!anim) return;
+      const next = (animStep_ + 1) % anim.frames.length;
+      animGoTo(next);
+    }, 1500);
+  } else {
+    btn.innerHTML = '&#9654; Play';
+    clearInterval(animTimer);
+    animTimer = null;
+  }
+}
+
+function animStep(delta) {
+  const anim = VIZ.arch_animation;
+  if (!anim) return;
+  animGoTo(animStep_ + delta);
+}
+
+// ===== SECTION 2: TRAJECTORY ANIMATION (Real PCA) =====
+let trajProgress = 0;
+let trajPlaying = true;
+let trajSpeed = 1;
+
+const trajLineColors = [
+  ['#e74c3c', '#3498db', '#2ecc71', '#9b59b6', '#e67e22'],
+  ['#2980b9', '#27ae60', '#8e44ad', '#d35400', '#16a085'],
+  ['#f39c12', '#e74c3c', '#1abc9c', '#9b59b6', '#3498db']
+];
+
+function drawTraj(canvasId, method, midx) {
+  if (!VIZ) return;
+  const canvas = document.getElementById(canvasId);
+  const w = canvas.parentElement.clientWidth - 2;
+  const h = w;
+  const ctx = setupCanvas(canvas, w, h);
+  const bg = getCSS('--bg');
+  const gridC = getCSS('--grid-color');
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  // Grid
+  ctx.strokeStyle = gridC;
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 5; i++) {
+    const p = (i / 5) * w;
+    ctx.beginPath(); ctx.moveTo(p, 0); ctx.lineTo(p, h); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, p); ctx.lineTo(w, p); ctx.stroke();
+  }
+
+  const trajs = VIZ.trajectories[method]; // array of 5 trajectories, each is array of [x,y] pairs
+  if (!trajs || trajs.length === 0) return;
+
+  // Find bounds across all points for this method
+  let minX = Infinity, maxX = -Infinity, minY = Infinity, maxY = -Infinity;
+  for (const traj of trajs) {
+    for (const [x, y] of traj) {
+      minX = Math.min(minX, x); maxX = Math.max(maxX, x);
+      minY = Math.min(minY, y); maxY = Math.max(maxY, y);
+    }
+  }
+  const pad = 30;
+  const rangeX = maxX - minX || 1;
+  const rangeY = maxY - minY || 1;
+  function tx(x) { return pad + ((x - minX) / rangeX) * (w - 2 * pad); }
+  function ty(y) { return pad + ((y - minY) / rangeY) * (h - 2 * pad); }
+
+  const nPoints = trajs[0].length;
+  const drawUpTo = Math.min(Math.floor(trajProgress * nPoints), nPoints);
+  const colors = trajLineColors[midx];
+
+  trajs.forEach((traj, ti) => {
+    if (drawUpTo < 1) return;
+    const color = colors[ti];
+
+    // Gray reference line from start to end
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = '#bbb';
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(tx(traj[0][0]), ty(traj[0][1]));
+    ctx.lineTo(tx(traj[traj.length-1][0]), ty(traj[traj.length-1][1]));
+    ctx.stroke();
+    ctx.setLineDash([]);
+
+    // Actual trajectory
+    ctx.strokeStyle = color;
+    ctx.lineWidth = 2;
+    ctx.globalAlpha = 0.8;
+    ctx.beginPath();
+    ctx.moveTo(tx(traj[0][0]), ty(traj[0][1]));
+    for (let i = 1; i < drawUpTo; i++) {
+      ctx.lineTo(tx(traj[i][0]), ty(traj[i][1]));
+    }
+    ctx.stroke();
+    ctx.globalAlpha = 1;
+
+    // Start marker (circle)
+    ctx.fillStyle = color;
+    ctx.beginPath();
+    ctx.arc(tx(traj[0][0]), ty(traj[0][1]), 4, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Moving dot or end marker
+    if (drawUpTo < nPoints && drawUpTo > 0) {
+      const p = traj[drawUpTo - 1];
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.arc(tx(p[0]), ty(p[1]), 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 0.3;
+      ctx.beginPath();
+      ctx.arc(tx(p[0]), ty(p[1]), 10, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.globalAlpha = 1;
+    } else if (drawUpTo >= nPoints) {
+      const p = traj[traj.length - 1];
+      ctx.fillStyle = color;
+      ctx.fillRect(tx(p[0]) - 4, ty(p[1]) - 4, 8, 8);
+    }
+  });
+
+  // Labels
+  ctx.fillStyle = getCSS('--fg-muted');
+  ctx.font = '11px ' + getCSS('--font-sans');
+  ctx.textAlign = 'center';
+  ctx.fillText('noise', pad, h - 8);
+  ctx.fillText('image', w - pad, 12);
+}
+
+function trajToggle() {
+  trajPlaying = !trajPlaying;
+  document.getElementById('traj-playpause').innerHTML = trajPlaying ? '&#x23F8; Pause' : '&#x25B6; Play';
+}
+function trajRestart() {
+  trajProgress = 0;
+  trajPlaying = true;
+  document.getElementById('traj-playpause').innerHTML = '&#x23F8; Pause';
+}
+document.getElementById('traj-speed').addEventListener('input', function() {
+  const speeds = [0.3, 0.5, 1, 2, 3];
+  const labels = ['0.3×', '0.5×', '1×', '2×', '3×'];
+  trajSpeed = speeds[this.value - 1];
+  document.getElementById('traj-speed-val').textContent = labels[this.value - 1];
+});
+
+function buildRevTraj() {
+  const container = document.getElementById('rev-traj-section');
+  container.innerHTML = '';
+  const methods = [
+    { key: 'ddim', label: 'DDIM', color: 'var(--accent-ddim)' },
+    { key: 'rf1', label: '1-RF', color: 'var(--accent-rf1)' },
+    { key: 'rf2', label: '2-RF', color: 'var(--accent-rf2)' },
+  ];
+  methods.forEach(m => {
+    const imgs = VIZ.reverse_trajectory[m.key];
+    if (!imgs) return;
+    const div = document.createElement('div');
+    div.style.marginBottom = '10px';
+    div.innerHTML = `<div class="rev-traj-label" style="color:${m.color}">${m.label} reverse process (20 steps, same noise):</div>`;
+    const strip = document.createElement('div');
+    strip.className = 'rev-traj-strip';
+    // Show every other frame + first and last
+    const indices = [0];
+    for (let i = 2; i < imgs.length - 1; i += 2) indices.push(i);
+    indices.push(imgs.length - 1);
+    indices.forEach((idx, i) => {
+      if (i > 0) {
+        const arrow = document.createElement('span');
+        arrow.className = 'arrow-label';
+        arrow.textContent = '→';
+        strip.appendChild(arrow);
+      }
+      const img = document.createElement('img');
+      img.src = 'data:image/png;base64,' + imgs[idx];
+      img.title = `Step ${idx}/${imgs.length - 1}`;
+      strip.appendChild(img);
+    });
+    div.appendChild(strip);
+    container.appendChild(div);
+  });
+}
+
+// ===== SECTION 3: STEP COUNT EXPLORER =====
+function updateStepImages() {
+  if (!VIZ) return;
+  const steps = document.getElementById('step-select').value;
+
+  ['ddim', 'rf1', 'rf2'].forEach(method => {
+    // Class-conditional
+    const container = document.getElementById('step-imgs-' + method);
+    container.innerHTML = '';
+    const imgs = VIZ.step_samples[method][steps];
+    if (imgs) imgs.forEach(b64 => {
+      const img = document.createElement('img');
+      img.src = 'data:image/png;base64,' + b64;
+      container.appendChild(img);
+    });
+    // Unconditional
+    const containerU = document.getElementById('step-imgs-' + method + '-uncond');
+    containerU.innerHTML = '';
+    if (VIZ.step_samples_uncond) {
+      const imgsU = VIZ.step_samples_uncond[method][steps];
+      if (imgsU) imgsU.forEach(b64 => {
+        const img = document.createElement('img');
+        img.src = 'data:image/png;base64,' + b64;
+        containerU.appendChild(img);
+      });
+    }
+  });
+
+  // MSE readout
+  const stepIdx = VIZ.mse.steps.indexOf(parseInt(steps));
+  if (stepIdx >= 0) {
+    document.getElementById('mse-ddim').textContent = formatMSE(VIZ.mse.ddim[stepIdx]);
+    document.getElementById('mse-rf1').textContent = formatMSE(VIZ.mse.rf1[stepIdx]);
+    document.getElementById('mse-rf2').textContent = formatMSE(VIZ.mse.rf2[stepIdx]);
+  }
+}
+
+// ===== SECTION 4: NOISE SCHEDULE =====
+function drawScheduleChart(hoverT) {
+  const canvas = document.getElementById('schedule-chart');
+  const w = canvas.parentElement.clientWidth - 2;
+  const h = 260;
+  const ctx = setupCanvas(canvas, w, h);
+  const bg = getCSS('--bg');
+  const fg = getCSS('--fg');
+  const fgm = getCSS('--fg-muted');
+  const gridC = getCSS('--grid-color');
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const pad = { l: 48, r: 16, t: 16, b: 36 };
+  const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+
+  // Grid
+  ctx.strokeStyle = gridC;
+  ctx.lineWidth = 0.5;
+  for (let i = 0; i <= 5; i++) {
+    const y = pad.t + (i / 5) * ch;
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+  }
+
+  ctx.fillStyle = fgm;
+  ctx.font = '10px ' + getCSS('--font-mono');
+  ctx.textAlign = 'right';
+  for (let i = 0; i <= 5; i++) {
+    ctx.fillText((1 - i / 5).toFixed(1), pad.l - 6, pad.t + (i / 5) * ch + 4);
+  }
+  ctx.textAlign = 'center';
+  for (let i = 0; i <= 5; i++) {
+    ctx.fillText((i / 5).toFixed(1), pad.l + (i / 5) * cw, h - pad.b + 16);
+  }
+  ctx.fillText('t (normalized time)', pad.l + cw / 2, h - 4);
+
+  function plotLine(fn, color, lw, dash) {
+    ctx.strokeStyle = color;
+    ctx.lineWidth = lw;
+    ctx.setLineDash(dash || []);
+    ctx.beginPath();
+    for (let i = 0; i <= 200; i++) {
+      const t = i / 200;
+      const v = fn(t);
+      const x = pad.l + t * cw;
+      const y = pad.t + (1 - v) * ch;
+      i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y);
+    }
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  plotLine(t => cosineAlphaBar(t), COLORS.ddim, 2.5);
+  plotLine(t => Math.sqrt(cosineAlphaBar(t)), COLORS.ddim, 1.5, [4, 3]);
+  plotLine(t => 1 - t, COLORS.rf1, 2.5);
+  plotLine(t => Math.sqrt(1 - cosineAlphaBar(t)), '#999', 1.5, [4, 3]);
+
+  // Legend
+  const ly = pad.t + 8;
+  ctx.font = '10px ' + getCSS('--font-sans');
+  ctx.textAlign = 'left';
+  [[COLORS.ddim, '--- α̅(t) cosine', []], [COLORS.ddim, '- - √α̅(t) signal', [4, 3]],
+   [COLORS.rf1, '--- (1-t) RF linear', []], ['#999', '- - √(1-α̅) noise', [4, 3]]
+  ].forEach(([c, label, dash], i) => {
+    const x = pad.l + 8, y = ly + i * 16;
+    ctx.strokeStyle = c;
+    ctx.lineWidth = 2;
+    ctx.setLineDash(dash);
+    ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + 24, y); ctx.stroke();
+    ctx.setLineDash([]);
+    ctx.fillStyle = fg;
+    ctx.fillText(label, x + 30, y + 4);
+  });
+
+  if (hoverT !== undefined && hoverT >= 0 && hoverT <= 1) {
+    const x = pad.l + hoverT * cw;
+    ctx.strokeStyle = fg;
+    ctx.lineWidth = 1;
+    ctx.globalAlpha = 0.4;
+    ctx.beginPath(); ctx.moveTo(x, pad.t); ctx.lineTo(x, pad.t + ch); ctx.stroke();
+    ctx.globalAlpha = 1;
+    const ab = cosineAlphaBar(hoverT);
+    document.getElementById('schedule-tooltip').textContent =
+      `t=${hoverT.toFixed(2)} | α̅=${ab.toFixed(3)} | √α̅=${Math.sqrt(ab).toFixed(3)} | RF signal=${(1-hoverT).toFixed(3)}`;
+  }
+}
+
+document.getElementById('schedule-chart').addEventListener('mousemove', function(e) {
+  const rect = this.getBoundingClientRect();
+  const x = e.clientX - rect.left;
+  const w = rect.width;
+  const t = clamp((x - 48) / (w - 48 - 16), 0, 1);
+  drawScheduleChart(t);
+});
+document.getElementById('schedule-chart').addEventListener('mouseleave', function() {
+  drawScheduleChart();
+  document.getElementById('schedule-tooltip').textContent = 'Hover over chart to inspect values';
+});
+
+function buildXtStrips() {
+  const tVals = ['0.0', '0.2', '0.4', '0.6', '0.8', '1.0'];
+  ['xt-ddim', 'xt-rf'].forEach((id, mi) => {
+    const container = document.getElementById(id);
+    container.innerHTML = '';
+    const method = mi === 0 ? 'ddim' : 'rf';
+    tVals.forEach(t => {
+      const item = document.createElement('div');
+      item.className = 'xt-item';
+      const img = document.createElement('img');
+      img.src = 'data:image/png;base64,' + VIZ.xt_strips[method][t];
+      const label = document.createElement('div');
+      label.className = 't-label';
+      label.textContent = 't=' + t;
+      item.appendChild(img);
+      item.appendChild(label);
+      container.appendChild(item);
+    });
+  });
+}
+
+// ===== SECTION 5: FORWARD PROCESS =====
+let fwdPlaying = false;
+let fwdDir = 1;
+
+function updateForward() {
+  if (!VIZ) return;
+  const slider = document.getElementById('forward-slider');
+  const tIdx = parseInt(slider.value);
+  const t = tIdx / 10;
+  document.getElementById('forward-val').textContent = t.toFixed(1);
+
+  const tKey = t.toFixed(1);
+  const ddimImg = VIZ.forward_process.ddim[tKey];
+  const rfImg = VIZ.forward_process.rf[tKey];
+
+  if (ddimImg) document.getElementById('fwd-img-ddim').src = 'data:image/png;base64,' + ddimImg;
+  if (rfImg) document.getElementById('fwd-img-rf').src = 'data:image/png;base64,' + rfImg;
+
+  // Update formula text
+  const ab = cosineAlphaBar(t);
+  const ddimSig = Math.sqrt(ab);
+  const ddimNoise = Math.sqrt(1 - ab);
+  document.getElementById('fwd-formula-ddim').textContent = `x_t = ${ddimSig.toFixed(2)}·x₀ + ${ddimNoise.toFixed(2)}·ε`;
+  document.getElementById('fwd-formula-rf').textContent = `x_t = ${(1-t).toFixed(2)}·x₀ + ${t.toFixed(2)}·ε`;
+}
+
+function fwdToggle() {
+  fwdPlaying = !fwdPlaying;
+  document.getElementById('fwd-play').innerHTML = fwdPlaying ? '&#x23F8; Pause' : '&#x25B6; Play';
+}
+
+// ===== SECTION 6: MSE DASHBOARD =====
+let mseAnimProgress = 0;
+let mseAnimStarted = false;
+
+function drawMSEChart(progress) {
+  if (!VIZ) return;
+  const canvas = document.getElementById('mse-chart');
+  const w = canvas.parentElement.clientWidth - 2;
+  const h = 300;
+  const ctx = setupCanvas(canvas, w, h);
+  const bg = getCSS('--bg');
+  const fg = getCSS('--fg');
+  const fgm = getCSS('--fg-muted');
+  const gridC = getCSS('--grid-color');
+
+  ctx.fillStyle = bg;
+  ctx.fillRect(0, 0, w, h);
+
+  const pad = { l: 60, r: 20, t: 20, b: 44 };
+  const cw = w - pad.l - pad.r, ch = h - pad.t - pad.b;
+  const logMin = -4, logMax = 1;
+
+  function yPos(v) {
+    if (v <= 0) v = 0.00001;
+    const lv = clamp(Math.log10(v), logMin, logMax);
+    return pad.t + (1 - (lv - logMin) / (logMax - logMin)) * ch;
+  }
+
+  ctx.strokeStyle = gridC;
+  ctx.lineWidth = 0.5;
+  ctx.fillStyle = fgm;
+  ctx.font = '10px ' + getCSS('--font-mono');
+  ctx.textAlign = 'right';
+  for (let p = logMin; p <= logMax; p++) {
+    const y = yPos(Math.pow(10, p));
+    ctx.beginPath(); ctx.moveTo(pad.l, y); ctx.lineTo(w - pad.r, y); ctx.stroke();
+    ctx.fillText(p >= 0 ? Math.pow(10, p).toString() : Math.pow(10, p).toFixed(Math.abs(p)), pad.l - 8, y + 4);
+  }
+
+  const steps = VIZ.mse.steps;
+  const barGroupW = cw / steps.length;
+  const barW = barGroupW * 0.22;
+  const barGap = 4;
+
+  ctx.textAlign = 'center';
+  ctx.fillStyle = fgm;
+  ctx.font = '11px ' + getCSS('--font-sans');
+  steps.forEach((s, i) => {
+    ctx.fillText(s + ' steps', pad.l + (i + 0.5) * barGroupW, h - pad.b + 18);
+  });
+
+  const methods = ['ddim', 'rf1', 'rf2'];
+  const colors = [COLORS.ddim, COLORS.rf1, COLORS.rf2];
+
+  steps.forEach((s, gi) => {
+    const groupDelay = gi * 0.12;
+    const gp = clamp((progress - groupDelay) / (1 - groupDelay * 0.6), 0, 1);
+    const ep = easeOut(gp);
+
+    methods.forEach((m, mi) => {
+      const v = VIZ.mse[m][gi];
+      const barH = (yPos(0.00001) - yPos(v)) * ep;
+      const x = pad.l + gi * barGroupW + (mi - 1) * (barW + barGap) + barGroupW / 2 - barW / 2;
+      const yBottom = yPos(0.00001);
+      const yTop = yBottom - barH;
+
+      ctx.fillStyle = colors[mi];
+      ctx.globalAlpha = 0.85;
+      ctx.fillRect(x, yTop, barW, barH);
+      ctx.globalAlpha = 1;
+
+      if (ep > 0.8 && v > 0.001) {
+        ctx.fillStyle = fg;
+        ctx.font = '9px ' + getCSS('--font-mono');
+        ctx.textAlign = 'center';
+        ctx.fillText(v >= 1 ? v.toFixed(1) : v.toFixed(3), x + barW / 2, yTop - 4);
+      }
+    });
+  });
+
+  // Legend
+  ctx.font = '11px ' + getCSS('--font-sans');
+  ctx.textAlign = 'left';
+  const legendX = pad.l + 8;
+  const labels = ['DDIM', '1-RF', '2-RF'];
+  methods.forEach((m, i) => {
+    ctx.fillStyle = colors[i];
+    ctx.fillRect(legendX + i * 80, pad.t + 4, 14, 10);
+    ctx.fillStyle = fg;
+    ctx.fillText(labels[i], legendX + i * 80 + 18, pad.t + 13);
+  });
+
+  ctx.save();
+  ctx.translate(14, pad.t + ch / 2);
+  ctx.rotate(-Math.PI / 2);
+  ctx.fillStyle = fgm;
+  ctx.font = '11px ' + getCSS('--font-sans');
+  ctx.textAlign = 'center';
+  ctx.fillText('MSE (log scale)', 0, 0);
+  ctx.restore();
+}
+
+
+// ===== ANIMATION LOOP =====
+let lastTime = 0;
+
+function animate(ts) {
+  const dt = lastTime ? (ts - lastTime) / 1000 : 0.016;
+  lastTime = ts;
+
+  // Section 2: Trajectory
+  if (trajPlaying && VIZ) {
+    trajProgress += dt * 0.3 * trajSpeed;
+    if (trajProgress > 1.3) trajProgress = 0;
+  }
+  if (VIZ) {
+    drawTraj('traj-ddim', 'ddim', 0);
+    drawTraj('traj-rf1', 'rf1', 1);
+    drawTraj('traj-rf2', 'rf2', 2);
+  }
+
+  // Section 5: Forward auto-play
+  if (fwdPlaying && VIZ) {
+    const slider = document.getElementById('forward-slider');
+    let v = parseFloat(slider.value) + dt * 2.5 * fwdDir;
+    if (v >= 10) { v = 10; fwdDir = -1; }
+    if (v <= 0) { v = 0; fwdDir = 1; }
+    slider.value = Math.round(v);
+    updateForward();
+  }
+
+  // Section 6: MSE entrance
+  if (mseAnimStarted && mseAnimProgress < 1) {
+    mseAnimProgress = clamp(mseAnimProgress + dt * 0.6, 0, 1);
+    drawMSEChart(mseAnimProgress);
+  }
+
+  requestAnimationFrame(animate);
+}
+
+// ===== START =====
+window.addEventListener('DOMContentLoaded', loadData);
+</script>
+</body>
+</html>

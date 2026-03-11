@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DDIM vs Rectified Flow: Trajectory Animation</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-card: #f8f9fa; --fg: #1a1a2e; --fg-muted: #6b7280;
+  --border: #e5e7eb; --grid-color: #e5e7eb; --radius: 12px;
+  --accent-ddim: #d62728; --accent-rf1: #1f77b4; --accent-rf2: #ff7f0e;
+  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); background: var(--bg); color: var(--fg); padding: 20px; }
+h2 { font-size: 20px; margin-bottom: 6px; }
+.subtitle { font-size: 13px; color: var(--fg-muted); margin-bottom: 16px; }
+.panel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 16px; }
+.panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; text-align: center; }
+.panel-label { font-weight: 700; font-size: 13px; margin-bottom: 2px; }
+.panel-sublabel { font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); margin-bottom: 8px; }
+canvas { width: 100%; aspect-ratio: 1; border-radius: 8px; background: var(--bg); }
+.controls { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.btn { padding: 6px 16px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg-card); font-size: 12px; font-weight: 600; cursor: pointer; }
+.btn:hover { background: var(--border); }
+.slider-wrap { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.slider-wrap input[type="range"] { width: 80px; }
+.slider-val { font-family: var(--font-mono); font-size: 11px; min-width: 24px; }
+.credit { margin-top: 20px; font-size: 11px; color: var(--fg-muted); text-align: center; }
+.credit a { color: var(--accent-rf1); }
+@media (max-width: 600px) { .panel-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h2>Real Trajectory Animation (PCA)</h2>
+<div class="subtitle">Actual denoising trajectories from trained models projected to 2D. 5 samples each. Straighter = fewer steps needed.</div>
+
+<div class="panel-grid">
+  <div class="panel">
+    <div class="panel-label" style="color:var(--accent-ddim)">DDIM</div>
+    <div class="panel-sublabel" id="str-ddim">L/D = ...</div>
+    <canvas id="traj-ddim"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-label" style="color:var(--accent-rf1)">1-Rectified Flow</div>
+    <div class="panel-sublabel" id="str-rf1">L/D = ...</div>
+    <canvas id="traj-rf1"></canvas>
+  </div>
+  <div class="panel">
+    <div class="panel-label" style="color:var(--accent-rf2)">2-Rectified Flow</div>
+    <div class="panel-sublabel" id="str-rf2">L/D = ...</div>
+    <canvas id="traj-rf2"></canvas>
+  </div>
+</div>
+
+<div class="controls">
+  <button class="btn" id="traj-playpause" onclick="trajToggle()">&#x23F8; Pause</button>
+  <button class="btn" onclick="trajRestart()">&#x21BB; Restart</button>
+  <div class="slider-wrap">
+    <label>Speed</label>
+    <input type="range" min="1" max="5" value="2" id="traj-speed" oninput="document.getElementById('traj-speed-val').innerHTML=['&frac14;','1','2','4','8'][this.value-1]+'&times;'">
+    <span class="slider-val" id="traj-speed-val">1&times;</span>
+  </div>
+</div>
+
+<div class="credit">From <a href="https://nj-1015.github.io/picodit-public/" target="_blank">PicoDiT Interactive Explorer</a></div>
+
+<script>
+// Data URL — change this if hosting elsewhere
+const DATA_URL = 'https://nj-1015.github.io/picodit-public/viz_data.json';
+
+let VIZ = null;
+let trajAnimId = null, trajProgress = 0, trajPlaying = true;
+
+async function loadData() {
+  const resp = await fetch(DATA_URL);
+  VIZ = await resp.json();
+  document.getElementById('str-ddim').textContent = 'L/D = ' + VIZ.straightness.ddim;
+  document.getElementById('str-rf1').textContent = 'L/D = ' + VIZ.straightness.rf1;
+  document.getElementById('str-rf2').textContent = 'L/D = ' + VIZ.straightness.rf2;
+  trajAnimate();
+}
+
+function drawTrajectories(canvasId, method, progress) {
+  const canvas = document.getElementById(canvasId);
+  const ctx = canvas.getContext('2d');
+  const dpr = window.devicePixelRatio || 1;
+  const rect = canvas.getBoundingClientRect();
+  canvas.width = rect.width * dpr; canvas.height = rect.height * dpr;
+  ctx.scale(dpr, dpr);
+  const W = rect.width, H = rect.height, pad = 30;
+
+  const trajs = VIZ.trajectories[method];
+  const allPts = trajs.flat();
+  const xs = allPts.map(p => p[0]), ys = allPts.map(p => p[1]);
+  const xMin = Math.min(...xs), xMax = Math.max(...xs);
+  const yMin = Math.min(...ys), yMax = Math.max(...ys);
+  const xRange = xMax - xMin || 1, yRange = yMax - yMin || 1;
+  const scale = Math.min((W - 2*pad) / xRange, (H - 2*pad) / yRange);
+  const ox = pad + ((W - 2*pad) - xRange*scale) / 2;
+  const oy = pad + ((H - 2*pad) - yRange*scale) / 2;
+  const tx = x => ox + (x - xMin) * scale;
+  const ty = y => oy + (yMax - y) * scale;
+
+  ctx.clearRect(0, 0, W, H);
+
+  // Grid
+  ctx.strokeStyle = 'var(--grid-color)'; ctx.lineWidth = 0.5;
+  const gridStyle = getComputedStyle(document.documentElement).getPropertyValue('--grid-color').trim();
+  ctx.strokeStyle = gridStyle;
+  for (let i = 0; i <= 4; i++) {
+    const gx = pad + i * (W - 2*pad)/4;
+    ctx.beginPath(); ctx.moveTo(gx, pad); ctx.lineTo(gx, H - pad); ctx.stroke();
+    const gy = pad + i * (H - 2*pad)/4;
+    ctx.beginPath(); ctx.moveTo(pad, gy); ctx.lineTo(W - pad, gy); ctx.stroke();
+  }
+
+  const colors = { ddim: '#d62728', rf1: '#1f77b4', rf2: '#ff7f0e' };
+  const color = colors[method];
+
+  trajs.forEach(traj => {
+    const n = traj.length;
+    const drawN = Math.floor(progress * (n - 1)) + 1;
+
+    // Straight line (ghost)
+    ctx.beginPath();
+    ctx.moveTo(tx(traj[0][0]), ty(traj[0][1]));
+    ctx.lineTo(tx(traj[n-1][0]), ty(traj[n-1][1]));
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.15; ctx.lineWidth = 1;
+    ctx.setLineDash([4, 4]); ctx.stroke(); ctx.setLineDash([]);
+
+    // Actual trajectory
+    ctx.beginPath();
+    ctx.moveTo(tx(traj[0][0]), ty(traj[0][1]));
+    for (let i = 1; i < drawN; i++) {
+      ctx.lineTo(tx(traj[i][0]), ty(traj[i][1]));
+    }
+    ctx.strokeStyle = color; ctx.globalAlpha = 0.8; ctx.lineWidth = 2; ctx.stroke();
+
+    // Start dot
+    ctx.beginPath(); ctx.arc(tx(traj[0][0]), ty(traj[0][1]), 4, 0, Math.PI*2);
+    ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fill();
+
+    // Current head
+    const head = traj[Math.min(drawN - 1, n - 1)];
+    ctx.beginPath(); ctx.arc(tx(head[0]), ty(head[1]), 5, 0, Math.PI*2);
+    ctx.fillStyle = color; ctx.globalAlpha = 1; ctx.fill();
+
+    // End dot
+    if (progress > 0.95) {
+      ctx.beginPath(); ctx.arc(tx(traj[n-1][0]), ty(traj[n-1][1]), 4, 0, Math.PI*2);
+      ctx.fillStyle = color; ctx.globalAlpha = 0.5; ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+  });
+}
+
+function trajAnimate() {
+  const speedIdx = parseInt(document.getElementById('traj-speed').value);
+  const speeds = [0.25, 1, 2, 4, 8];
+  const speed = speeds[speedIdx - 1];
+
+  if (trajPlaying) {
+    trajProgress += speed * 0.005;
+    if (trajProgress > 1.3) trajProgress = 0;
+  }
+  const p = Math.min(trajProgress, 1);
+  drawTrajectories('traj-ddim', 'ddim', p);
+  drawTrajectories('traj-rf1', 'rf1', p);
+  drawTrajectories('traj-rf2', 'rf2', p);
+  trajAnimId = requestAnimationFrame(trajAnimate);
+}
+
+function trajToggle() {
+  trajPlaying = !trajPlaying;
+  document.getElementById('traj-playpause').innerHTML = trajPlaying ? '&#x23F8; Pause' : '&#x25B6; Play';
+}
+
+function trajRestart() {
+  trajProgress = 0; trajPlaying = true;
+  document.getElementById('traj-playpause').innerHTML = '&#x23F8; Pause';
+}
+
+window.addEventListener('DOMContentLoaded', loadData);
+</script>
+</body>
+</html>

@@ -1,0 +1,140 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>DDIM vs Rectified Flow: Step Count Explorer</title>
+<style>
+:root {
+  --bg: #ffffff; --bg-card: #f8f9fa; --fg: #1a1a2e; --fg-muted: #6b7280;
+  --border: #e5e7eb; --radius: 12px;
+  --accent-ddim: #d62728; --accent-rf1: #1f77b4; --accent-rf2: #ff7f0e;
+  --accent-ddim-light: rgba(214,39,40,0.12);
+  --accent-rf1-light: rgba(31,119,180,0.12);
+  --accent-rf2-light: rgba(255,127,14,0.12);
+  --font-mono: 'SF Mono', 'Fira Code', 'Consolas', monospace;
+  --font-sans: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+}
+*, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+body { font-family: var(--font-sans); background: var(--bg); color: var(--fg); padding: 20px; }
+h2 { font-size: 20px; margin-bottom: 6px; }
+.subtitle { font-size: 13px; color: var(--fg-muted); margin-bottom: 16px; }
+.panel-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 12px; }
+.panel { background: var(--bg-card); border: 1px solid var(--border); border-radius: var(--radius); padding: 12px; text-align: center; }
+.panel-label { font-weight: 700; font-size: 13px; margin-bottom: 8px; }
+.step-images { display: flex; gap: 4px; flex-wrap: wrap; justify-content: center; }
+.step-images img { width: 48px; height: 48px; image-rendering: pixelated; border-radius: 4px; border: 1px solid var(--border); }
+.controls { margin-bottom: 16px; }
+select { font-size: 14px; padding: 4px 8px; border-radius: 6px; border: 1px solid var(--border); background: var(--bg); color: var(--fg); }
+.mse-readout { display: flex; gap: 16px; margin-top: 12px; flex-wrap: wrap; }
+.mse-item { padding: 8px 16px; border-radius: 8px; font-family: var(--font-mono); font-size: 12px; }
+.mse-item .label { font-size: 10px; font-weight: 700; margin-bottom: 2px; }
+.mse-item .value { font-size: 16px; font-weight: 700; }
+.mse-item.ddim { background: var(--accent-ddim-light); color: var(--accent-ddim); }
+.mse-item.rf1 { background: var(--accent-rf1-light); color: var(--accent-rf1); }
+.mse-item.rf2 { background: var(--accent-rf2-light); color: var(--accent-rf2); }
+.credit { margin-top: 20px; font-size: 11px; color: var(--fg-muted); text-align: center; }
+.credit a { color: var(--accent-rf1); }
+@media (max-width: 600px) { .panel-grid { grid-template-columns: 1fr; } }
+</style>
+</head>
+<body>
+
+<h2>Step Count Explorer</h2>
+<div class="subtitle">Class-conditional vs unconditional generation. Same 1.30M-param architecture. Compare sharpness across methods and step counts.</div>
+
+<div class="controls">
+  <label>Steps: </label>
+  <select id="step-select" onchange="updateStepImages()">
+    <option value="1" selected>1</option>
+    <option value="2">2</option>
+    <option value="5">5</option>
+    <option value="10">10</option>
+    <option value="20">20</option>
+    <option value="50">50</option>
+  </select>
+</div>
+
+<div style="font-weight:700;font-size:13px;margin-bottom:6px">Class-Conditional</div>
+<div class="panel-grid">
+  <div class="panel"><div class="panel-label" style="color:var(--accent-ddim)">DDIM</div><div class="step-images" id="step-imgs-ddim"></div></div>
+  <div class="panel"><div class="panel-label" style="color:var(--accent-rf1)">1-RF</div><div class="step-images" id="step-imgs-rf1"></div></div>
+  <div class="panel"><div class="panel-label" style="color:var(--accent-rf2)">2-RF</div><div class="step-images" id="step-imgs-rf2"></div></div>
+</div>
+
+<div style="font-weight:700;font-size:13px;margin:12px 0 6px;color:var(--fg-muted)">Unconditional</div>
+<div class="panel-grid">
+  <div class="panel"><div class="panel-label" style="color:var(--accent-ddim)">DDIM</div><div class="step-images" id="step-imgs-ddim-uncond"></div></div>
+  <div class="panel"><div class="panel-label" style="color:var(--accent-rf1)">1-RF</div><div class="step-images" id="step-imgs-rf1-uncond"></div></div>
+  <div class="panel"><div class="panel-label" style="color:var(--accent-rf2)">2-RF</div><div class="step-images" id="step-imgs-rf2-uncond"></div></div>
+</div>
+
+<div class="mse-readout">
+  <div class="mse-item ddim"><div class="label">DDIM MSE</div><div class="value" id="mse-ddim">-</div></div>
+  <div class="mse-item rf1"><div class="label">1-RF MSE</div><div class="value" id="mse-rf1">-</div></div>
+  <div class="mse-item rf2"><div class="label">2-RF MSE</div><div class="value" id="mse-rf2">-</div></div>
+</div>
+
+<div class="credit">From <a href="https://nj-1015.github.io/picodit-public/" target="_blank">PicoDiT Interactive Explorer</a></div>
+
+<script>
+const DATA_URL = 'https://nj-1015.github.io/picodit-public/viz_data.json';
+let VIZ = null;
+
+async function loadData() {
+  const resp = await fetch(DATA_URL);
+  VIZ = await resp.json();
+  updateStepImages();
+}
+
+function formatMSE(v) { return v < 0.001 ? v.toExponential(1) : v.toFixed(4); }
+
+function updateStepImages() {
+  if (!VIZ) return;
+  const steps = document.getElementById('step-select').value;
+  const methods = [
+    { key: 'ddim', id: 'step-imgs-ddim' },
+    { key: 'rf1', id: 'step-imgs-rf1' },
+    { key: 'rf2', id: 'step-imgs-rf2' },
+  ];
+
+  methods.forEach(m => {
+    const imgs = VIZ.step_samples[m.key][steps];
+    const container = document.getElementById(m.id);
+    container.innerHTML = '';
+    if (imgs) {
+      imgs.forEach(b64 => {
+        const img = document.createElement('img');
+        img.src = 'data:image/png;base64,' + b64;
+        container.appendChild(img);
+      });
+    }
+
+    // Unconditional
+    if (VIZ.step_samples_uncond) {
+      const imgsU = VIZ.step_samples_uncond[m.key][steps];
+      const contU = document.getElementById(m.id + '-uncond');
+      contU.innerHTML = '';
+      if (imgsU) {
+        imgsU.forEach(b64 => {
+          const img = document.createElement('img');
+          img.src = 'data:image/png;base64,' + b64;
+          contU.appendChild(img);
+        });
+      }
+    }
+  });
+
+  // MSE readout
+  const stepIdx = VIZ.mse.steps.indexOf(parseInt(steps));
+  if (stepIdx >= 0) {
+    document.getElementById('mse-ddim').textContent = formatMSE(VIZ.mse.ddim[stepIdx]);
+    document.getElementById('mse-rf1').textContent = formatMSE(VIZ.mse.rf1[stepIdx]);
+    document.getElementById('mse-rf2').textContent = formatMSE(VIZ.mse.rf2[stepIdx]);
+  }
+}
+
+window.addEventListener('DOMContentLoaded', loadData);
+</script>
+</body>
+</html>
